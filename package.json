@@ -1,0 +1,20 @@
+{
+  "name": "robran-orders",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "پنل تحت وب مدیریت سفارش‌ها و عملکرد تیم رابران — آمادهٔ اجرا روی Vercel با دیتابیس Postgres",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "vercel dev"
+  },
+  "dependencies": {
+    "pg": "^8.13.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.2"
+  }
+}
