@@ -1428,11 +1428,28 @@ function renderAll() {
 /* =====================================================================
    راه‌اندازی
    ===================================================================== */
+/* جای نوار ناوبری: در موبایل فرزند مستقیم body (خارج از هر والدی که بتواند fixed را خراب کند)،
+   در دسکتاپ داخل نوار بالا و قبل از دکمه‌های سمت چپ. */
+const mqMobileNav = window.matchMedia('(max-width: 900px)');
+function syncNavHome() {
+  const nav = document.getElementById('pillnav');
+  if (!nav) return;
+  if (mqMobileNav.matches) {
+    if (nav.parentElement !== document.body) document.body.appendChild(nav);
+  } else {
+    const bar = document.querySelector('.topbar');
+    const actions = bar && bar.querySelector('.top-actions');
+    if (bar && nav.parentElement !== bar) bar.insertBefore(nav, actions || null);
+  }
+}
+
 function initChrome() {
   initTheme();
   const pn = document.getElementById('pillnav');
   pn.innerHTML = Object.keys(PAGES).map((k) => `<button data-page="${k}" title="${PAGES[k].label}">${ic(PAGES[k].icon, 21)}<span class="lbl-l">${PAGES[k].label}</span><span class="lbl-s">${PAGES[k].short}</span></button>`).join('');
   pn.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => setPage(b.dataset.page)));
+  syncNavHome();
+  if (mqMobileNav.addEventListener) mqMobileNav.addEventListener('change', syncNavHome); else if (mqMobileNav.addListener) mqMobileNav.addListener(syncNavHome);
   document.getElementById('themeToggle').innerHTML = `<span class="ic-moon">${ic('moon', 17)}</span><span class="ic-sun">${ic('sun', 17)}</span>`;
   document.getElementById('rail').innerHTML = `
     <button class="rail-btn" title="تغییر تم روشن / تاریک" onclick="toggleTheme()"><span class="ic-moon">${ic('moon', 17)}</span><span class="ic-sun">${ic('sun', 17)}</span></button>
