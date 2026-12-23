@@ -19,6 +19,7 @@
   --shadow:0 1px 2px rgba(20,20,19,.03), 0 10px 28px rgba(20,20,19,.05);
   --shadow-lg:0 30px 80px rgba(20,20,19,.12);
   --radius:22px;
+  --nav-bg:rgba(255,255,255,.88);
   --font-body:"Vazirmatn","IRANSansX","Segoe UI",Tahoma,sans-serif;
   --font-head:"Peyda","Vazirmatn","IRANSansX","Segoe UI",Tahoma,sans-serif;
 }
@@ -28,6 +29,7 @@ html[data-theme="dark"]{
   --text:#f5f5f3; --muted:#a7a7a7; --muted-2:#6f6f72;
   --accent:#F16001; --accent-2:#FF7A1F; --accent-3:#FF9A52; --accent-deep:#C10801;
   --accent-soft:rgba(241,96,1,.15);
+  --nav-bg:rgba(18,18,20,.88);
   --pill-active-bg:#f5f5f3; --pill-active-fg:#111111;
   --good:#3ddc97; --good-bg:rgba(61,220,151,.13); --good-fg:#6fe7b0;
   --warn:#ffc857; --warn-bg:rgba(255,200,87,.13); --warn-fg:#ffd98a;
@@ -71,6 +73,9 @@ button{cursor:pointer}
 .pillnav button{border:none; background:transparent; color:var(--muted); padding:7px 15px; border-radius:999px; font-weight:600; font-size:12.5px; white-space:nowrap; transition:.18s}
 .pillnav button:hover{color:var(--text)}
 .pillnav button.active{background:var(--pill-active-bg); color:var(--pill-active-fg); font-weight:800; box-shadow:0 5px 14px rgba(0,0,0,.14)}
+.pillnav button .ic{display:none}
+.pillnav button .lbl-s{display:none}
+.pillnav button .lbl-l{display:inline}
 .top-actions{display:flex; align-items:center; gap:8px; flex:0 0 auto}
 .round-btn{width:38px; height:38px; border-radius:50%; border:1px solid var(--border); background:var(--card-2); color:var(--text); display:grid; place-items:center; transition:.18s}
 .round-btn:hover{border-color:var(--accent); color:var(--accent)}
@@ -254,7 +259,7 @@ html[data-theme="dark"] .ic-moon{display:none}
 .ord-user small{display:block; font-size:10px; color:var(--muted); line-height:1.4; max-width:190px; overflow:hidden; text-overflow:ellipsis}
 
 /* ---------- tables (orders / daily / monthly) ---------- */
-.table-wrap{overflow:auto; border-radius:16px; border:1px solid var(--border); background:var(--card)}
+.table-wrap{overflow:auto; max-width:100%; min-width:0; border-radius:16px; border:1px solid var(--border); background:var(--card)}
 .table-wrap.tall{max-height:560px}
 table.tbl{width:100%; border-collapse:separate; border-spacing:0; font-size:12px; white-space:nowrap}
 .tbl th{position:sticky; top:0; z-index:2; background:var(--card-2); color:var(--muted); font-weight:700; font-size:11px; padding:10px 10px; text-align:center; border-bottom:1px solid var(--border); white-space:normal; line-height:1.5}
@@ -271,6 +276,7 @@ table.tbl{width:100%; border-collapse:separate; border-spacing:0; font-size:12px
 
 /* ---------- orders page ---------- */
 .orders-grid{display:grid; grid-template-columns:380px minmax(0,1fr); gap:14px; align-items:start}
+.orders-grid > *{min-width:0}
 .form-card{position:sticky; top:16px}
 .field{margin-bottom:11px}
 .field label{display:block; font-size:11px; color:var(--muted); margin-bottom:5px; font-weight:600}
@@ -384,32 +390,49 @@ select.inp option{background:var(--card); color:var(--text)}
   .bento{grid-template-columns:repeat(6, minmax(0,1fr))}
   .sp4, .sp5, .sp7, .sp8{grid-column:span 6}
   .stat-strip{grid-template-columns:repeat(3, 1fr)}
-  .orders-grid{grid-template-columns:1fr}
+  .orders-grid{grid-template-columns:minmax(0,1fr)}
   .form-card{position:static}
-  .settings-grid{grid-template-columns:1fr}
+  .settings-grid{grid-template-columns:minmax(0,1fr)}
   .pillnav button{padding:7px 10px; font-size:11.5px}
   .brand small{display:none}
 }
 @media (max-width: 900px){
-  .app{margin:0; border-radius:0; border:none; padding:10px 10px 26px}
+  /* ناوبری پایین صفحه مثل وب‌اپ: نوار ثابت با آیکون و برچسب کوتاه + احترام به safe-area گوشی‌های نوچ‌دار */
+  .app{margin:0; border-radius:0; border:none; padding:10px 10px calc(100px + env(safe-area-inset-bottom))}
   .topbar{flex-wrap:wrap; border-radius:18px}
-  .pillnav{order:3; width:100%; overflow-x:auto; margin:0}
   .top-actions{margin-right:auto}
   .profile b, .profile small{display:none}
   .sync-pill{padding:0 11px}
   .sync-pill span{display:none}
+  .pillnav{
+    position:fixed; z-index:70; left:0; right:0; bottom:0; margin:0; width:auto;
+    display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:4px;
+    background:var(--nav-bg); -webkit-backdrop-filter:blur(18px) saturate(1.4); backdrop-filter:blur(18px) saturate(1.4);
+    border:none; border-top:1px solid var(--border); border-radius:24px 24px 0 0;
+    padding:8px 8px calc(8px + env(safe-area-inset-bottom));
+    box-shadow:0 -10px 34px rgba(0,0,0,.16);
+  }
+  .pillnav button{
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px;
+    padding:6px 2px 5px; border-radius:15px; font-size:10.5px; font-weight:700; line-height:1.45;
+    min-width:0; white-space:nowrap; transition:background .18s, color .18s, transform .12s;
+  }
+  .pillnav button .ic{display:block; width:21px; height:21px}
+  .pillnav button .lbl-l{display:none}
+  .pillnav button .lbl-s{display:inline}
+  .pillnav button.active{background:var(--accent-soft); color:var(--accent); box-shadow:none; font-weight:800}
+  .pillnav button:active{transform:scale(.94)}
   .body-grid{grid-template-columns:1fr}
-  .rail{position:static; flex-direction:row; padding:8px 10px; border-radius:18px; justify-content:flex-start; flex-wrap:wrap}
-  .rail-sep{width:1px; height:22px; margin:0 4px}
-  .rail-gap{display:none}
-  .bento{grid-template-columns:1fr}
+  .rail{display:none}
+  #toast{bottom:calc(88px + env(safe-area-inset-bottom))}
+  .bento{grid-template-columns:minmax(0,1fr)}
   .sp4, .sp5, .sp7, .sp8{grid-column:auto}
   .stat-strip{grid-template-columns:repeat(2, 1fr)}
   .page-head h2{font-size:22px}
   .big-num{font-size:32px}
 }
 @media (max-width: 520px){
-  .stat-grid{grid-template-columns:1fr}
-  .row2{grid-template-columns:1fr}
+  .stat-grid{grid-template-columns:minmax(0,1fr)}
+  .row2{grid-template-columns:minmax(0,1fr)}
   .mini-grid{grid-template-columns:1fr 1fr}
 }

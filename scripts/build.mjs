@@ -75,6 +75,14 @@ async function main() {
     await copyFile(path.join(SRC, 'fonts', f), path.join(ASSETS, 'fonts', f));
   }
 
+  // فایل‌های ثابت (manifest، آیکون‌ها) از src/static در ریشهٔ public کپی می‌شوند
+  const staticDir = path.join(SRC, 'static');
+  let staticFiles = [];
+  try { staticFiles = await readdir(staticDir); } catch (e) { staticFiles = []; }
+  for (const f of staticFiles) {
+    await copyFile(path.join(staticDir, f), path.join(OUT, f));
+  }
+
   const outHtml = html.replace('{{CSS}}', cssName).replace('{{JS}}', jsName);
   if (outHtml.includes('{{')) throw new Error('placeholder در index.html جایگزین نشد');
   await writeFile(path.join(OUT, 'index.html'), outHtml);
@@ -83,6 +91,7 @@ async function main() {
   console.log(`[build] public/assets/${cssName}  ${kb(cssOut)}  (خام ${kb(css)})`);
   console.log(`[build] public/assets/${jsName}   ${kb(jsOut)}  (خام ${kb(js)})`);
   console.log(`[build] public/assets/fonts/*        ${fonts.length} فایل`);
+  console.log(`[build] public/* (manifest/icons)    ${staticFiles.length} فایل`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

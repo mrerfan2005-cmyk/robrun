@@ -1359,11 +1359,11 @@ document.getElementById('modalBg').addEventListener('click', (e) => { if (e.targ
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(false); });
 
 const PAGES = {
-  dashboard: { title: 'داشبورد تحلیل عملکرد', sub: 'شاخص‌های کلیدی و نمودارهای تحلیلی ماه انتخابی', icon: 'dash', label: 'داشبورد' },
-  orders: { title: 'سفارش‌ها', sub: 'ثبت، ویرایش و جستجوی سفارش‌های تکی و تیمی (تا ۳ نفر)', icon: 'orders', label: 'سفارش‌ها' },
-  daily: { title: 'گزارش روزانه', sub: 'عملکرد هر روز به تفکیک کاربر با رنگ‌بندی نسبت به تارگت', icon: 'calendar', label: 'گزارش روزانه' },
-  monthly: { title: 'گزارش ماهانه', sub: 'عملکرد کاربران، تحلیل قیمت‌ها و روند روزهای ماه', icon: 'chart', label: 'گزارش ماهانه' },
-  settings: { title: 'تنظیمات', sub: 'کاربران، قیمت‌ها، اهداف و مدیریت داده‌ها', icon: 'settings', label: 'تنظیمات' },
+  dashboard: { title: 'داشبورد تحلیل عملکرد', sub: 'شاخص‌های کلیدی و نمودارهای تحلیلی ماه انتخابی', icon: 'dash', label: 'داشبورد', short: 'داشبورد' },
+  orders: { title: 'سفارش‌ها', sub: 'ثبت، ویرایش و جستجوی سفارش‌های تکی و تیمی (تا ۳ نفر)', icon: 'orders', label: 'سفارش‌ها', short: 'سفارش‌ها' },
+  daily: { title: 'گزارش روزانه', sub: 'عملکرد هر روز به تفکیک کاربر با رنگ‌بندی نسبت به تارگت', icon: 'calendar', label: 'گزارش روزانه', short: 'روزانه' },
+  monthly: { title: 'گزارش ماهانه', sub: 'عملکرد کاربران، تحلیل قیمت‌ها و روند روزهای ماه', icon: 'chart', label: 'گزارش ماهانه', short: 'ماهانه' },
+  settings: { title: 'تنظیمات', sub: 'کاربران، قیمت‌ها، اهداف و مدیریت داده‌ها', icon: 'settings', label: 'تنظیمات', short: 'تنظیمات' },
 };
 
 function setPage(page) {
@@ -1372,7 +1372,7 @@ function setPage(page) {
   if (location.hash.slice(1) !== page) history.replaceState(null, '', '#' + page);
   document.querySelectorAll('.page').forEach((p) => p.classList.remove('active'));
   document.getElementById('page-' + page).classList.add('active');
-  document.querySelectorAll('#pillnav button').forEach((b) => b.classList.toggle('active', b.dataset.page === page));
+  document.querySelectorAll('#pillnav button').forEach((b) => { const on = b.dataset.page === page; b.classList.toggle('active', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
   document.getElementById('pageTitle').textContent = PAGES[page].title;
   document.getElementById('pageSub').textContent = PAGES[page].sub;
   document.getElementById('btnQuickAdd').style.display = page === 'orders' ? 'none' : 'inline-flex';
@@ -1431,7 +1431,7 @@ function renderAll() {
 function initChrome() {
   initTheme();
   const pn = document.getElementById('pillnav');
-  pn.innerHTML = Object.keys(PAGES).map((k) => `<button data-page="${k}">${PAGES[k].label}</button>`).join('');
+  pn.innerHTML = Object.keys(PAGES).map((k) => `<button data-page="${k}" title="${PAGES[k].label}">${ic(PAGES[k].icon, 21)}<span class="lbl-l">${PAGES[k].label}</span><span class="lbl-s">${PAGES[k].short}</span></button>`).join('');
   pn.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => setPage(b.dataset.page)));
   document.getElementById('themeToggle').innerHTML = `<span class="ic-moon">${ic('moon', 17)}</span><span class="ic-sun">${ic('sun', 17)}</span>`;
   document.getElementById('rail').innerHTML = `
