@@ -427,6 +427,114 @@ function emptyState(text = 'داده‌ای برای نمایش وجود ندا�
   return `<div class="empty"><div class="big">◌</div>${esc(text)}</div>`;
 }
 
+/* =====================================================================
+   تولتیپ نمودارها (Tooltip)
+   هر عنصر نمودار با data-tip به یک رکورد در TIPS وصل می‌شود؛ با هاور ماوس
+   (یا لمس روی گوشی) یک باکس شناور کنار نشانگر باز می‌شود و جزئیات را نشان می‌دهد.
+   ===================================================================== */
+let TIPS = [];
+function tipId(data) { TIPS.push(data); return TIPS.length - 1; }
+function tipAttr(data) { return ` data-tip="${tipId(data)}"`; }
+
+let _tipEl = null, _tipCur = null, _tipHideT = null;
+function tipEl() {
+  if (!_tipEl) {
+    _tipEl = document.createElement('div');
+    _tipEl.className = 'chart-tip';
+    _tipEl.setAttribute('role', 'tooltip');
+    document.body.appendChild(_tipEl);
+  }
+  return _tipEl;
+}
+function placeTip(x, y) {
+  const el = _tipEl;
+  if (!el) return;
+  const w = el.offsetWidth, h = el.offsetHeight, pad = 8, off = 16;
+  let left = x + off, top = y + off;
+  if (left + w > innerWidth - pad) left = x - w - off;
+  if (left < pad) left = pad;
+  if (top + h > innerHeight - pad) top = y - h - off;
+  if (top < pad) top = pad;
+  el.style.left = Math.round(left) + 'px';
+  el.style.top = Math.round(top) + 'px';
+}
+function showTip(target, x, y) {
+  const d = TIPS[+target.dataset.tip];
+  if (!d) return;
+  const el = tipEl();
+  el.textContent = '';
+  const title = document.createElement('div');
+  title.className = 'ct-title';
+  title.textContent = d.title || '';
+  el.appendChild(title);
+  if (d.sub) {
+    const sub = document.createElement('div');
+    sub.className = 'ct-sub';
+    sub.textContent = d.sub;
+    el.appendChild(sub);
+  }
+  if (d.rows && d.rows.length) {
+    const box = document.createElement('div');
+    box.className = 'ct-rows';
+    d.rows.forEach((r) => {
+      const row = document.createElement('div');
+      row.className = 'ct-row';
+      if (r[0]) { const dot = document.createElement('i'); dot.style.background = r[0]; row.appendChild(dot); }
+      const lab = document.createElement('span');
+      lab.textContent = r[1];
+      row.appendChild(lab);
+      const val = document.createElement('b');
+      val.textContent = r[2];
+      row.appendChild(val);
+      box.appendChild(row);
+    });
+    el.appendChild(box);
+  }
+  if (d.foot) {
+    const foot = document.createElement('div');
+    foot.className = 'ct-foot';
+    foot.textContent = d.foot;
+    el.appendChild(foot);
+  }
+  el.classList.add('show');
+  _tipCur = target;
+  placeTip(x, y);
+}
+function hideTip() {
+  if (_tipHideT) { clearTimeout(_tipHideT); _tipHideT = null; }
+  if (_tipEl) _tipEl.classList.remove('show');
+  _tipCur = null;
+}
+function initTips() {
+  const findTip = (e) => (e.target && e.target.closest ? e.target.closest('[data-tip]') : null);
+  document.addEventListener('mouseover', (e) => {
+    const t = findTip(e);
+    if (!t || t === _tipCur) return;
+    showTip(t, e.clientX, e.clientY);
+  });
+  document.addEventListener('mousemove', (e) => {
+    if (!_tipCur) return;
+    const t = findTip(e);
+    if (t !== _tipCur) { hideTip(); return; }
+    placeTip(e.clientX, e.clientY);
+  });
+  document.addEventListener('mouseout', (e) => {
+    if (!_tipCur) return;
+    if (e.relatedTarget && _tipCur.contains(e.relatedTarget)) return;
+    hideTip();
+  });
+  /* لمس روی گوشی: تولتیپ بالای عنصر باز می‌شود و بعد از چند ثانیه خودش بسته می‌شود */
+  document.addEventListener('touchstart', (e) => {
+    const t = findTip(e);
+    if (!t) { if (_tipCur) hideTip(); return; }
+    const r = t.getBoundingClientRect();
+    showTip(t, r.left + r.width / 2, Math.max(8, r.top + Math.min(r.height / 2, 60)));
+    if (_tipHideT) clearTimeout(_tipHideT);
+    _tipHideT = setTimeout(hideTip, 3200);
+  }, { passive: true });
+  window.addEventListener('scroll', () => { if (_tipCur) hideTip(); }, { passive: true });
+}
+
 /* ستون‌های پشته‌ای: بخش تیره = تحقق تا تارگت، بخش نارنجی هاشور = مازاد بر تارگت */
 function dailyTrendSVG(M, W = 400) {
   const H = 240, pl = 42, pr = 8, pt = 16, pb = 28;
@@ -446,20 +554,38 @@ function dailyTrendSVG(M, W = 400) {
   M.rows.forEach((r, i) => {
     const cx = pl + step * (i + 0.5);
     const x = cx - bw / 2;
-    const tip = `روز ${faD(r.day)} — ${nf(r.total, 1)} میلیون` + (r.target > 0 ? ` | تارگت ${nf(r.target, 1)} | ${STATUS[r.status].label}` : ' | بدون فعالیت');
+    const diff = r.total - r.target;
+    const rows = r.total > 0 ? [
+      ['var(--chart-dark)', 'تحویل‌شده', `${nf(r.total, 1)} میلیون`],
+      [null, 'تارگت تیم', `${nf(r.target, 1)} میلیون`],
+      [null, 'تحقق تارگت', r.ach == null ? '—' : pct(r.ach, 0)],
+      diff >= 0 ? ['#F16001', 'مازاد بر تارگت', `+${nf(diff, 1)} میلیون`] : ['var(--bad)', 'کسری تا تارگت', `${nf(Math.abs(diff), 1)} میلیون`],
+      ['var(--accent)', 'درآمد روز', `${nf(r.income, 0)} تومان`],
+      [null, 'تعداد سفارش', faD(r.orders)],
+    ] : [
+      [null, 'تحویل‌شده', '۰ میلیون'],
+      [null, 'وضعیت', 'بدون فعالیت'],
+    ];
+    const tip = {
+      title: `روز ${faD(r.day)}`,
+      sub: `${monthName(r.date.slice(0, 7))} • ${r.total > 0 ? STATUS[r.status].label : 'بدون فعالیت'}`,
+      rows,
+      foot: r.total > 0 ? `تارگت روزانه هر نفر: ${nf(state.target, 1)} میلیون` : 'در این روز سفارشی ثبت نشده است',
+    };
+    out += `<g class="bar"${tipAttr(tip)}>`;
+    out += `<rect class="hit" x="${pl + step * i}" y="${pt}" width="${step}" height="${ph + 14}" fill="transparent"/>`;
     if (r.total > 0) {
       const hAll = ph * r.total / maxV;
       const darkVal = Math.min(r.total, r.target);
       const hDark = ph * darkVal / maxV;
       const hOver = Math.max(hAll - hDark, 0);
       const yAll = pt + ph - hAll;
-      out += `<g class="bar"><title>${tip}</title>`;
       if (hDark > 0) out += `<rect x="${x}" y="${pt + ph - hDark}" width="${bw}" height="${Math.max(hDark, 1.5)}" rx="5" style="fill:var(--chart-dark)"/>`;
       if (hOver > 0.5) out += `<rect x="${x}" y="${yAll}" width="${bw}" height="${hOver + 1}" rx="5" fill="url(#pOrange)" stroke="#F16001" stroke-width="0.6"/>`;
-      out += `</g>`;
     } else {
-      out += `<rect x="${x}" y="${pt + ph - 2}" width="${bw}" height="2" rx="1" style="fill:var(--card-3)"><title>${tip}</title></rect>`;
+      out += `<rect x="${x}" y="${pt + ph - 2}" width="${bw}" height="2" rx="1" style="fill:var(--card-3)"/>`;
     }
+    out += `</g>`;
     if ((i + 1) % 2 === 1) out += `<text x="${cx}" y="${H - 8}" text-anchor="middle" class="ax">${faD(r.day)}</text>`;
   });
   return out + '</svg>';
@@ -485,8 +611,23 @@ function areaIncomeSVG(M, W = 700) {
   out += `<polygon points="${pl + step * 0.5},${base} ${line} ${pl + step * (dim - 0.5)},${base}" fill="url(#gAreaO)"/>`;
   out += `<polyline points="${line}" fill="none" stroke="#E85002" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`;
   pts.forEach((p, i) => {
-    if (p[2].income > 0) out += `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.6" style="fill:var(--card)" stroke="#E85002" stroke-width="2.2"><title>روز ${faD(p[2].day)} — ${nf(p[2].income, 0)} تومان</title></circle>`;
+    if (p[2].income > 0) out += `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.6" style="fill:var(--card)" stroke="#E85002" stroke-width="2.2"/>`;
     if ((i + 1) % 2 === 1) out += `<text x="${p[0]}" y="${H - 8}" text-anchor="middle" class="ax">${faD(p[2].day)}</text>`;
+  });
+  /* نواحی نامرئی هر روز برای هاور/لمس و نمایش تولتیپ */
+  M.rows.forEach((r, i) => {
+    const tip = {
+      title: `روز ${faD(r.day)}`,
+      sub: `${monthName(r.date.slice(0, 7))} • ${r.total > 0 ? STATUS[r.status].label : 'بدون فعالیت'}`,
+      rows: [
+        ['var(--accent)', 'درآمد روز', `${nf(r.income, 0)} تومان`],
+        ['var(--chart-dark)', 'تحویل‌شده', `${nf(r.total, 1)} میلیون`],
+        [null, 'تعداد سفارش', faD(r.orders)],
+        [null, 'میانگین قیمت هر میلیون', r.total > 0 ? `${nf(r.income / r.total, 0)} تومان` : '—'],
+      ],
+      foot: `سهم از درآمد ماه: ${pct(M.income > 0 ? r.income / M.income : 0, 0)}`,
+    };
+    out += `<rect class="hit" x="${pl + step * i}" y="${pt}" width="${step}" height="${ph + 14}" fill="transparent"${tipAttr(tip)}/>`;
   });
   return out + '</svg>';
 }
@@ -506,31 +647,54 @@ function vBarSVG(items, W = 500) {
     out += `<text x="${pl - 8}" y="${y + 4}" text-anchor="end" class="ax">${axNum(val)}</text>`;
   }
   items.forEach((it, i) => {
+    const u = it.u || {};
     const cx = pl + step * (i + 0.5);
     const h = it.value > 0 ? ph * it.value / maxV : 0, y = pt + ph - h;
-    out += `<rect x="${cx - bw / 2}" y="${y}" width="${bw}" height="${Math.max(h, 0)}" rx="7" fill="url(#gBarO)"><title>${esc(it.label)}: ${nf(it.value, 1)}</title></rect>`;
+    const tip = {
+      title: it.label,
+      sub: 'میانگین میلیون روزانه',
+      rows: [
+        ['#F16001', 'میانگین روزانه', `${nf(it.value, 1)} میلیون`],
+        [null, 'جمع تحویلی', `${nf(u.total == null ? it.value : u.total, 1)} میلیون`],
+        [null, 'روزهای فعال', faD(u.activeDays || 0)],
+        [null, 'بهترین روز', u.best ? `${nf(u.best, 1)} میلیون • ${faD(u.bestDate)}` : '—'],
+        [null, 'تحقق تارگت', u.ach == null ? '—' : pct(u.ach, 0)],
+      ],
+      foot: `تارگت روزانه هر نفر: ${nf(state.target, 1)} میلیون`,
+    };
+    out += `<g class="bar"${tipAttr(tip)}>`;
+    out += `<rect class="hit" x="${pl + step * i}" y="${pt}" width="${step}" height="${ph + 14}" fill="transparent"/>`;
+    out += `<rect x="${cx - bw / 2}" y="${y}" width="${bw}" height="${Math.max(h, 0)}" rx="7" fill="url(#gBarO)"/>`;
     if (it.value > 0) out += `<text x="${cx}" y="${y - 7}" text-anchor="middle" class="val">${nf(it.value, 1)}</text>`;
     out += `<text x="${cx}" y="${H - 8}" text-anchor="middle" class="ax">${esc(it.label)}</text>`;
+    out += `</g>`;
   });
   return out + '</svg>';
 }
 
-function donutSVG(items, centerValue, centerLabel) {
+function donutSVG(items, centerValue, centerLabel, opts = {}) {
   const size = 190, th = 24, cx = size / 2, r = (size - th) / 2 - 6, C = 2 * Math.PI * r;
   const total = sum(items, (i) => i.value);
   const pos = items.filter((i) => i.value > 0);
+  const tipFor = (it) => {
+    const frac = total > 0 ? it.value / total : 0;
+    const rows = [[it.color, 'تحویل‌شده', `${nf(it.value, 1)} میلیون`]];
+    (it.rows || []).forEach((x) => rows.push(x));
+    rows.push([null, 'سهم از کل', pct(frac, 1)]);
+    return { title: it.label, sub: opts.sub || '', rows, foot: opts.foot || '' };
+  };
   let segs = '';
   if (total <= 0) {
     segs = `<circle cx="${cx}" cy="${cx}" r="${r}" fill="none" style="stroke:var(--card-3)" stroke-width="${th}"/>`;
   } else if (pos.length === 1) {
     const it = pos[0];
-    segs = `<circle cx="${cx}" cy="${cx}" r="${r}" fill="none" style="stroke:${it.color}" stroke-width="${th}"><title>${esc(it.label)}: ${pct(1, 0)}</title></circle>`;
+    segs = `<circle cx="${cx}" cy="${cx}" r="${r}" fill="none" style="stroke:${it.color}" stroke-width="${th}"${tipAttr(tipFor(it))}/>`;
   } else {
     let off = 0;
     for (const it of items) {
       if (it.value <= 0) continue;
       const frac = it.value / total, len = frac * C, dash = Math.max(len - 2.2, 0.8);
-      segs += `<circle cx="${cx}" cy="${cx}" r="${r}" fill="none" style="stroke:${it.color}" stroke-width="${th}" stroke-dasharray="${dash.toFixed(2)} ${(C - dash).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 ${cx} ${cx})"><title>${esc(it.label)}: ${nf(it.value, 1)} (${pct(frac, 0)})</title></circle>`;
+      segs += `<circle cx="${cx}" cy="${cx}" r="${r}" fill="none" style="stroke:${it.color}" stroke-width="${th}" stroke-dasharray="${dash.toFixed(2)} ${(C - dash).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 ${cx} ${cx})"${tipAttr(tipFor(it))}/>`;
       off += len;
     }
   }
@@ -541,10 +705,24 @@ function userBarsHTML(stats) {
   const active = stats.filter((u) => u.total > 0);
   if (!active.length) return emptyState();
   const max = Math.max(...stats.map((u) => u.total), 0.0001);
+  const grand = sum(stats, (u) => u.total);
   return `<div class="hbars">` + stats.map((u, i) => {
     const c = USER_COLORS[i % USER_COLORS.length];
     const bg = i === 0 ? 'linear-gradient(90deg,#FF9A52,#E85002 70%,#C10801)' : c;
-    return `<div class="hrow"><div class="hname">${esc(u.name)}</div><div class="htrack"><div class="hfill" style="width:${(u.total / max * 100).toFixed(1)}%;background:${bg}"></div></div><div class="hval">${nf(u.total, 1)}</div></div>`;
+    const tip = {
+      title: u.name,
+      sub: 'سهم از میلیون تحویلی ماه',
+      rows: [
+        [c, 'جمع تحویلی', `${nf(u.total, 1)} میلیون`],
+        [null, 'سهم از کل', pct(grand > 0 ? u.total / grand : 0, 0)],
+        [null, 'سفارش اصلی', faD(u.hostOrders)],
+        [null, 'همکاری در تیمی', faD(u.collabOrders)],
+        [null, 'روزهای فعال', faD(u.activeDays)],
+        [null, 'میانگین روزانه', u.avg == null ? '—' : `${nf(u.avg, 1)} میلیون`],
+      ],
+      foot: u.activeDays ? (u.below ? `${faD(u.below)} روز زیر تارگت، ${faD(u.above)} روز بالای تارگت` : `${faD(u.above)} روز بالای تارگت`) : 'بدون فعالیت در این ماه',
+    };
+    return `<div class="hrow"${tipAttr(tip)}><div class="hname">${esc(u.name)}</div><div class="htrack"><div class="hfill" style="width:${(u.total / max * 100).toFixed(1)}%;background:${bg}"></div></div><div class="hval">${nf(u.total, 1)}</div></div>`;
   }).join('') + `</div><div class="chart-note">مجموع سهم هر نفر از میلیون تحویلی (اصلی + همکاری)</div>`;
 }
 
@@ -555,7 +733,20 @@ function achievementHTML(stats) {
     const a = u.ach;
     const col = a == null ? 'var(--muted-2)' : a >= 1 ? 'var(--good)' : a >= state.threshold ? 'var(--warn)' : 'var(--bad)';
     const w = a == null ? 0 : Math.min(a, 1.5) / 1.5 * 100;
-    return `<div class="achrow"><div class="hname">${esc(u.name)}</div><div class="achtrack"><div class="achfill" style="width:${w.toFixed(1)}%;background:${col}"></div><div class="achmark" title="تارگت ۱۰۰٪"></div></div><div class="hval" style="color:${col}">${a == null ? '—' : pct(a, 0)}</div></div>`;
+    const tip = {
+      title: u.name,
+      sub: 'تحقق تارگت در روزهای فعال',
+      rows: [
+        [col, 'درصد تحقق', a == null ? '—' : pct(a, 0)],
+        [null, 'جمع تحویلی', `${nf(u.total, 1)} میلیون`],
+        [null, 'تارگت روزهای فعال', u.activeDays ? `${nf(u.activeDays * state.target, 1)} میلیون` : '—'],
+        [null, 'روزهای بالای تارگت', faD(u.above)],
+        [null, 'روزهای زیر تارگت', faD(u.below)],
+        [null, 'میانگین روزانه', u.avg == null ? '—' : `${nf(u.avg, 1)} میلیون`],
+      ],
+      foot: 'خط عمودی روی نوار = تارگت ۱۰۰٪',
+    };
+    return `<div class="achrow"${tipAttr(tip)}><div class="hname">${esc(u.name)}</div><div class="achtrack"><div class="achfill" style="width:${w.toFixed(1)}%;background:${col}"></div><div class="achmark" title="تارگت ۱۰۰٪"></div></div><div class="hval" style="color:${col}">${a == null ? '—' : pct(a, 0)}</div></div>`;
   }).join('') + `</div><div class="chart-note">خط عمودی = تارگت ۱۰۰٪ • مقیاس تا ۱۵۰٪</div>`;
 }
 
@@ -583,6 +774,8 @@ function renderRecentOrders() {
 }
 
 function renderDashboard() {
+  TIPS = [];
+  hideTip();
   const mk = ui.month;
   const M = monthData(mk);
   const el = document.getElementById('page-dashboard');
@@ -598,12 +791,25 @@ function renderDashboard() {
   const goalPct = M.ach == null ? 0 : Math.min(M.ach, 1.5) / 1.5 * 100;
   const teamShare = M.total > 0 ? M.teamMillions / M.total : 0;
 
-  const priceItems = M.priceStats.map((p, i) => ({ label: nf(p.price, 0) + ' تومان', value: p.millions, color: USER_COLORS[i % USER_COLORS.length] }));
+  const priceItems = M.priceStats.map((p, i) => ({
+    label: nf(p.price, 0) + ' تومان', value: p.millions, color: USER_COLORS[i % USER_COLORS.length],
+    rows: [
+      ['var(--accent)', 'درآمد', `${nf(p.income, 0)} تومان`],
+      [null, 'تعداد سفارش', faD(p.orders)],
+      [null, 'میانگین هر سفارش', `${nf(p.avg, 1)} میلیون`],
+    ],
+  }));
   const teamItems = [
-    { label: 'تیمی', value: M.teamMillions, color: 'var(--accent)' },
-    { label: 'تکی', value: M.soloMillions, color: 'var(--chart-dark)' },
+    { label: 'تیمی', value: M.teamMillions, color: 'var(--accent)', rows: [
+      ['var(--accent)', 'درآمد', `${nf(M.teamIncome, 0)} تومان`],
+      [null, 'تعداد سفارش', faD(M.teamOrders)],
+    ] },
+    { label: 'تکی', value: M.soloMillions, color: 'var(--chart-dark)', rows: [
+      ['var(--chart-dark)', 'درآمد', `${nf(M.soloIncome, 0)} تومان`],
+      [null, 'تعداد سفارش', faD(M.soloOrders)],
+    ] },
   ];
-  const avgItems = M.usersStats.filter((u) => u.avg != null).map((u) => ({ label: u.name, value: u.avg }));
+  const avgItems = M.usersStats.filter((u) => u.avg != null).map((u) => ({ label: u.name, value: u.avg, u }));
 
   el.innerHTML = `
   <div class="bento">
@@ -700,14 +906,14 @@ function renderDashboard() {
     <div class="chart-card sp4">
       <div class="card-head"><div><div class="card-title">${ic('tag')} سهم قیمت‌ها از میلیون تحویلی</div><div class="card-sub">کدام قیمت هر میلیون بیشتر فروش داشته؟</div></div></div>
       <div class="donut-wrap">
-        ${donutSVG(priceItems, nf(M.total, 1), 'میلیون')}
+        ${donutSVG(priceItems, nf(M.total, 1), 'میلیون', { sub: 'سهم قیمت‌ها از میلیون تحویلی', foot: 'قیمت هر میلیون (تومان)' })}
         <div class="dlegend">${M.priceStats.map((p, i) => `<div class="li"><i style="background:${USER_COLORS[i % USER_COLORS.length]}"></i><span>${nf(p.price, 0)} تومان</span><b>${pct(M.total > 0 ? p.millions / M.total : 0, 0)}</b></div>`).join('')}</div>
       </div>
     </div>
     <div class="chart-card sp4">
       <div class="card-head"><div><div class="card-title">${ic('users')} سهم سفارش‌های تیمی</div><div class="card-sub">از کل میلیون تحویلی ماه</div></div></div>
       <div class="donut-wrap">
-        ${donutSVG(teamItems, pct(teamShare, 0), 'سهم تیمی')}
+        ${donutSVG(teamItems, pct(teamShare, 0), 'سهم تیمی', { sub: 'سفارش‌های تیمی در برابر تکی', foot: 'از کل میلیون تحویلی ماه' })}
         <div class="dlegend">
           <div class="li"><i style="background:var(--accent)"></i><span>تیمی</span><b>${nf(M.teamMillions, 1)}</b></div>
           <div class="li"><i style="background:var(--chart-dark)"></i><span>تکی</span><b>${nf(M.soloMillions, 1)}</b></div>
@@ -1368,6 +1574,7 @@ const PAGES = {
 
 function setPage(page) {
   if (!PAGES[page]) page = 'dashboard';
+  hideTip();
   ui.page = page;
   if (location.hash.slice(1) !== page) history.replaceState(null, '', '#' + page);
   document.querySelectorAll('.page').forEach((p) => p.classList.remove('active'));
@@ -1445,6 +1652,7 @@ function syncNavHome() {
 
 function initChrome() {
   initTheme();
+  initTips();
   const pn = document.getElementById('pillnav');
   pn.innerHTML = Object.keys(PAGES).map((k) => `<button data-page="${k}" title="${PAGES[k].label}">${ic(PAGES[k].icon, 21)}<span class="lbl-l">${PAGES[k].label}</span><span class="lbl-s">${PAGES[k].short}</span></button>`).join('');
   pn.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => setPage(b.dataset.page)));

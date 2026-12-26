@@ -211,7 +211,10 @@ html[data-theme="dark"] .ic-moon{display:none}
 .chart-host > svg{display:block; width:100%; height:auto}
 .ax{fill:var(--axis); font-size:11px; font-family:inherit}
 .val{fill:var(--text); font-size:11px; font-weight:800; font-family:inherit}
-.bar{cursor:pointer; transition:opacity .15s, filter .15s}
+.bar{cursor:pointer}
+.hit{fill:transparent; pointer-events:all; transition:fill .15s}
+.donut-svg circle[data-tip]{cursor:pointer; transition:stroke-width .15s}
+.hrow[data-tip], .achrow[data-tip]{cursor:pointer; padding:6px; margin:-6px; border-radius:13px; transition:background .15s}
 .legend{display:flex; gap:13px; flex-wrap:wrap; font-size:10.5px; color:var(--muted); align-items:center}
 .legend i{display:inline-block; width:9px; height:9px; border-radius:3px; margin-left:5px; vertical-align:middle}
 .chart-note{font-size:10.5px; color:var(--muted-2); margin-top:8px}
@@ -223,13 +226,13 @@ html[data-theme="dark"] .ic-moon{display:none}
 .dlegend .li{display:flex; align-items:center; gap:8px; font-size:11.5px; color:var(--text)}
 .dlegend .li i{width:9px; height:9px; border-radius:3px; flex:0 0 auto}
 .dlegend .li b{margin-right:auto; font-weight:900; font-variant-numeric:tabular-nums}
-.hbars{display:flex; flex-direction:column; gap:20px; padding:12px 0 6px; flex:1; justify-content:center}
+.hbars{display:flex; flex-direction:column; gap:30px; padding:14px 0 8px; flex:1; justify-content:center}
 .hrow{display:grid; grid-template-columns:78px 1fr 56px; align-items:center; gap:10px}
 .hname{font-weight:700; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 .htrack{height:13px; background:var(--card-3); border-radius:999px; overflow:hidden}
 .hfill{height:100%; border-radius:999px; transition:width .5s cubic-bezier(.2,.8,.2,1)}
 .hval{font-weight:900; font-size:13px; text-align:left; font-variant-numeric:tabular-nums}
-.achlist{display:flex; flex-direction:column; gap:22px; padding:14px 0 8px; flex:1; justify-content:center}
+.achlist{display:flex; flex-direction:column; gap:32px; padding:16px 0 10px; flex:1; justify-content:center}
 .achrow{display:grid; grid-template-columns:86px 1fr 58px; align-items:center; gap:12px}
 .achtrack{position:relative; height:14px; background:var(--card-3); border-radius:999px}
 .achfill{position:absolute; right:0; top:0; bottom:0; border-radius:999px; transition:width .5s cubic-bezier(.2,.8,.2,1)}
@@ -400,8 +403,10 @@ select.inp{cursor:pointer}
   /* ردیف‌های جدول */
   .tbl tbody tr:hover td{background:var(--card-2)}
   .recent-table tbody tr:hover td{background:var(--card-2)}
-  /* ستون‌های نمودار */
-  .bar:hover{opacity:.82}
+  /* نمودارها: نوار/ستون/برش زیر نشانگر روشن می‌شود و تولتیپ باز می‌شود */
+  .bar:hover .hit, .hit:hover{fill:var(--grid)}
+  .donut-svg circle[data-tip]:hover{stroke-width:29}
+  .hrow[data-tip]:hover, .achrow[data-tip]:hover{background:var(--card-2)}
 }
 /* بازخورد فشردن (هم ماوس، هم لمس) */
 .btn:active:not(:disabled){transform:translateY(0) scale(.97)}
@@ -412,6 +417,23 @@ select.inp{cursor:pointer}
 button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
 .inp:focus-visible{outline:none}
 .tbl tbody tr:focus-within td, .recent-table tbody tr:focus-within td{background:var(--card-2)}
+
+/* ---------- تولتیپ نمودارها (کنار نشانگر) ---------- */
+.chart-tip{
+  position:fixed; left:0; top:0; z-index:95; min-width:150px; max-width:264px; pointer-events:none;
+  background:var(--card); color:var(--text); border:1px solid var(--border-2); border-radius:14px;
+  padding:9px 12px 10px; box-shadow:0 18px 42px rgba(0,0,0,.24), 0 2px 6px rgba(0,0,0,.08);
+  font-size:11.5px; line-height:1.7; opacity:0; visibility:hidden; transition:opacity .12s ease;
+}
+.chart-tip.show{opacity:1; visibility:visible}
+.chart-tip .ct-title{font-family:var(--font-head); font-weight:800; font-size:12.5px; line-height:1.6; color:var(--text); white-space:nowrap}
+.chart-tip .ct-sub{font-size:10.5px; color:var(--muted); margin-top:-2px; white-space:nowrap}
+.chart-tip .ct-rows{margin-top:6px; display:flex; flex-direction:column; gap:3px}
+.chart-tip .ct-row{display:flex; align-items:center; gap:6px; white-space:nowrap}
+.chart-tip .ct-row i{width:8px; height:8px; border-radius:3px; flex:0 0 auto}
+.chart-tip .ct-row span{color:var(--muted)}
+.chart-tip .ct-row b{margin-right:auto; padding-right:12px; font-weight:800; font-variant-numeric:tabular-nums}
+.chart-tip .ct-foot{margin-top:6px; padding-top:6px; border-top:1px dashed var(--border); color:var(--muted-2); font-size:10px; white-space:nowrap}
 
 /* ---------- responsive ---------- */
 @media (max-width: 1180px){
