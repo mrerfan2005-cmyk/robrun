@@ -12,6 +12,7 @@ create table if not exists robran_settings (
   target numeric(10,2) not null default 5,       -- تارگت روزانهٔ هر نفر (میلیون)
   threshold numeric(6,3) not null default 0.8,   -- حد کم‌کاری (درصد تارگت)
   seeded boolean not null default false,         -- دادهٔ نمونه یک‌بار درج شود؟
+  settled_migrated boolean not null default false, -- مهاجرت «یادداشت تسویه شد» انجام شده؟
   updated_at timestamptz not null default now()
 );
 
@@ -29,8 +30,17 @@ create table if not exists robran_orders (
   millions numeric(10,2) not null check (millions > 0),
   price numeric(12,2) not null check (price > 0),   -- قیمت هر میلیون (تومان)
   note text not null default '',
+  settled boolean not null default false,           -- تسویه‌شده؟
+  settled_at text not null default '',              -- تاریخ تسویه (شمسی مثل 1405/10/03)؛ خالی = بدون تاریخ
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
 
 create index if not exists robran_orders_date_idx on robran_orders (date);
+
+-- مهاجرت از نسخهٔ قبلی (بدون ستون‌های تسویه) — برنامه هم خودش در اولین درخواست این‌ها را اضافه می‌کند:
+-- alter table robran_orders add column if not exists settled boolean not null default false;
+-- alter table robran_orders add column if not exists settled_at text not null default '';
+-- alter table robran_settings add column if not exists settled_migrated boolean not null default false;
+-- update robran_orders set settled = true, settled_at = ''
+--   where settled = false and note like '%تسویه شد%' and note not like '%تسویه نشده%';

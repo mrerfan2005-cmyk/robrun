@@ -4,7 +4,7 @@ import { SEED } from './seed.js';
 
 export { getPool };
 
-const COLS = ['id', 'date', 'host', 'partner1', 'share1', 'partner2', 'share2', 'millions', 'price', 'note'];
+const COLS = ['id', 'date', 'host', 'partner1', 'share1', 'partner2', 'share2', 'millions', 'price', 'note', 'settled', 'settled_at'];
 
 let readyPromise = null;
 
@@ -40,9 +40,15 @@ async function initSchema() {
       millions numeric(10,2) not null check (millions > 0),
       price numeric(12,2) not null check (price > 0),
       note text not null default '',
+      settled boolean not null default false,
+      settled_at text not null default '',
       created_at timestamptz not null default now(),
       updated_at timestamptz not null default now()
     )`);
+    /* مهاجرت دیتابیس‌های قبلی: ستون‌های تسویه + پرچم مهاجرت یادداشت‌ها */
+    await client.query(`alter table robran_orders add column if not exists settled boolean not null default false`);
+    await client.query(`alter table robran_orders add column if not exists settled_at text not null default ''`);
+    await client.query(`alter table robran_settings add column if not exists settled_migrated boolean not null default false`);
     await client.query('create index if not exists robran_orders_date_idx on robran_orders (date)');
 
     await client.query(
@@ -57,6 +63,16 @@ async function initSchema() {
     if (claim.rowCount && process.env.SEED_DEMO !== '0') {
       await insertOrders(client, SEED.orders);
     }
+
+    /* مهاجرت یک‌باره: سفارش‌هایی که در یادداشت‌شان «تسویه شد» / «تسویه شده» نوشته شده،
+       «تسویه‌شده» (بدون تاریخ) علامت می‌خورند. عبارت «تسویه نشده» مستثناست. */
+    const mig = await client.query(`update robran_settings set settled_migrated = true where id = 1 and settled_migrated = false returning id`);
+    if (mig.rowCount) {
+      await client.query(
+        `update robran_orders set settled = true, settled_at = ''
+          where settled = false and note like '%تسویه شد%' and note not like '%تسویه نشده%'`
+      );
+    }
     await client.query('COMMIT');
   } catch (e) {
     try { await client.query('ROLLBACK'); } catch (e2) { /* ignore */ }
@@ -66,17 +82,18 @@ async function initSchema() {
   }
 }
 
-/* درج دسته‌ای سفارش‌ها؛ orders = [{id, date, user, p1, s1, p2, s2, millions, price, note}] */
+/* درج دسته‌ای سفارش‌ها؛ orders = [{id, date, user, p1, s1, p2, s2, millions, price, note, settled, settledAt}] */
 export async function insertOrders(client, orders) {
   if (!orders || !orders.length) return;
   const params = [];
   const tuples = [];
   orders.forEach((o, i) => {
     const b = i * COLS.length;
-    tuples.push(`($${b + 1},$${b + 2},$${b + 3},$${b + 4},$${b + 5},$${b + 6},$${b + 7},$${b + 8},$${b + 9},$${b + 10})`);
+    tuples.push(`($${b + 1},$${b + 2},$${b + 3},$${b + 4},$${b + 5},$${b + 6},$${b + 7},$${b + 8},$${b + 9},$${b + 10},$${b + 11},$${b + 12})`);
     params.push(
       o.id, o.date, o.user, o.p1 || '', o.s1 == null ? null : o.s1,
-      o.p2 || '', o.s2 == null ? null : o.s2, o.millions, o.price, o.note || ''
+      o.p2 || '', o.s2 == null ? null : o.s2, o.millions, o.price, o.note || '',
+      !!o.settled, o.settled ? (o.settledAt || '') : ''
     );
   });
   await client.query(
@@ -97,6 +114,8 @@ export function rowToOrder(r) {
     millions: Number(r.millions),
     price: Number(r.price),
     note: r.note || '',
+    settled: !!r.settled,
+    settledAt: r.settled ? (r.settled_at || '') : '',
   };
 }
 

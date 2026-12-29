@@ -42,6 +42,19 @@ export function parseOrder(input) {
   if (s2 != null && s2 < 0) return { error: 'سهم همکار ۲ نمی‌تواند منفی باشد.' };
   if ((s1 || 0) + (s2 || 0) > millions + 1e-9) return { error: 'مجموع سهم همکاران از کل سفارش بیشتر است.' };
 
+  /* وضعیت تسویه: تسویه‌شده می‌تواند بدون تاریخ باشد (مثلاً سفارش‌های قدیمی که فقط در یادداشت «تسویه شد» داشته‌اند) */
+  const settled = b.settled === true || b.settled === 1 || b.settled === 'true' || b.settled === '1';
+  let settledAt = str(b.settledAt, 10);
+  if (settled) {
+    if (settledAt !== '') {
+      if (!DATE_RE.test(settledAt)) return { error: 'تاریخ تسویه را به شکل 1405/10/02 وارد کنید (یا خالی بگذارید).' };
+      const sm = +settledAt.slice(5, 7), sd = +settledAt.slice(8, 10);
+      if (sm < 1 || sm > 12 || sd < 1 || sd > 31) return { error: 'تاریخ تسویه معتبر نیست.' };
+    }
+  } else {
+    settledAt = '';
+  }
+
   return {
     value: {
       date, user, p1,
@@ -51,6 +64,8 @@ export function parseOrder(input) {
       millions: round2(millions),
       price: round2(price),
       note: str(b.note, 300),
+      settled,
+      settledAt,
     },
   };
 }

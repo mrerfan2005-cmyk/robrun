@@ -26,7 +26,9 @@ export const SEED = {
       "s2": null,
       "millions": 2.5,
       "price": 1200,
-      "note": "سفارش فوری"
+      "note": "سفارش فوری",
+      "settled": true,
+      "settledAt": "1405/09/21"
     },
     {
       "id": "o2",
@@ -38,7 +40,9 @@ export const SEED = {
       "s2": null,
       "millions": 1.5,
       "price": 1100,
-      "note": ""
+      "note": "",
+      "settled": true,
+      "settledAt": "1405/09/21"
     },
     {
       "id": "o3",
@@ -50,7 +54,9 @@ export const SEED = {
       "s2": null,
       "millions": 3,
       "price": 1100,
-      "note": ""
+      "note": "",
+      "settled": true,
+      "settledAt": "1405/09/21"
     },
     {
       "id": "o4",
@@ -62,7 +68,9 @@ export const SEED = {
       "s2": null,
       "millions": 2.5,
       "price": 1000,
-      "note": ""
+      "note": "",
+      "settled": true,
+      "settledAt": "1405/09/21"
     },
     {
       "id": "o5",
@@ -74,7 +82,9 @@ export const SEED = {
       "s2": null,
       "millions": 3,
       "price": 1300,
-      "note": ""
+      "note": "",
+      "settled": true,
+      "settledAt": "1405/09/21"
     },
     {
       "id": "o6",
@@ -86,7 +96,9 @@ export const SEED = {
       "s2": null,
       "millions": 4,
       "price": 1100,
-      "note": ""
+      "note": "",
+      "settled": true,
+      "settledAt": "1405/09/22"
     },
     {
       "id": "o7",
@@ -98,7 +110,9 @@ export const SEED = {
       "s2": null,
       "millions": 2,
       "price": 1200,
-      "note": ""
+      "note": "",
+      "settled": true,
+      "settledAt": "1405/09/22"
     },
     {
       "id": "o8",
@@ -110,7 +124,9 @@ export const SEED = {
       "s2": null,
       "millions": 5,
       "price": 1000,
-      "note": ""
+      "note": "",
+      "settled": true,
+      "settledAt": "1405/09/22"
     },
     {
       "id": "o9",
@@ -122,7 +138,9 @@ export const SEED = {
       "s2": null,
       "millions": 2.5,
       "price": 1200,
-      "note": ""
+      "note": "",
+      "settled": true,
+      "settledAt": "1405/09/22"
     },
     {
       "id": "o10",
@@ -134,7 +152,9 @@ export const SEED = {
       "s2": null,
       "millions": 3.5,
       "price": 1200,
-      "note": ""
+      "note": "",
+      "settled": true,
+      "settledAt": "1405/09/23"
     },
     {
       "id": "o11",
@@ -146,7 +166,9 @@ export const SEED = {
       "s2": null,
       "millions": 3,
       "price": 1100,
-      "note": ""
+      "note": "",
+      "settled": true,
+      "settledAt": "1405/09/23"
     },
     {
       "id": "o12",
@@ -158,7 +180,9 @@ export const SEED = {
       "s2": null,
       "millions": 2.5,
       "price": 1300,
-      "note": ""
+      "note": "",
+      "settled": true,
+      "settledAt": "1405/09/23"
     },
     {
       "id": "o13",
@@ -170,7 +194,9 @@ export const SEED = {
       "s2": null,
       "millions": 4,
       "price": 1200,
-      "note": ""
+      "note": "",
+      "settled": true,
+      "settledAt": "1405/09/24"
     },
     {
       "id": "o14",
@@ -182,7 +208,9 @@ export const SEED = {
       "s2": null,
       "millions": 3,
       "price": 1300,
-      "note": ""
+      "note": "",
+      "settled": true,
+      "settledAt": "1405/09/24"
     },
     {
       "id": "o15",
@@ -194,7 +222,9 @@ export const SEED = {
       "s2": null,
       "millions": 6,
       "price": 1100,
-      "note": ""
+      "note": "",
+      "settled": true,
+      "settledAt": "1405/09/24"
     },
     {
       "id": "o16",
@@ -206,7 +236,9 @@ export const SEED = {
       "s2": null,
       "millions": 4,
       "price": 1200,
-      "note": ""
+      "note": "",
+      "settled": true,
+      "settledAt": "1405/09/24"
     },
     {
       "id": "o17",
@@ -218,7 +250,9 @@ export const SEED = {
       "s2": null,
       "millions": 6,
       "price": 1100,
-      "note": "سفارش تیمی ۳ نفره"
+      "note": "سفارش تیمی ۳ نفره",
+      "settled": true,
+      "settledAt": "1405/09/24"
     },
     {
       "id": "o18",
@@ -230,7 +264,9 @@ export const SEED = {
       "s2": null,
       "millions": 5,
       "price": 1100,
-      "note": ""
+      "note": "",
+      "settled": true,
+      "settledAt": "1405/09/25"
     },
     {
       "id": "o19",
@@ -242,7 +278,9 @@ export const SEED = {
       "s2": null,
       "millions": 2,
       "price": 1000,
-      "note": ""
+      "note": "",
+      "settled": true,
+      "settledAt": "1405/09/25"
     },
     {
       "id": "o20",
@@ -254,7 +292,9 @@ export const SEED = {
       "s2": null,
       "millions": 3.5,
       "price": 1200,
-      "note": "پرداخت در دو مرحله"
+      "note": "پرداخت در دو مرحله",
+      "settled": true,
+      "settledAt": "1405/09/25"
     },
     {
       "id": "o21",
@@ -266,7 +306,9 @@ export const SEED = {
       "s2": null,
       "millions": 3,
       "price": 1200,
-      "note": ""
+      "note": "",
+      "settled": true,
+      "settledAt": "1405/09/25"
     },
     {
       "id": "o22",
@@ -278,7 +320,9 @@ export const SEED = {
       "s2": null,
       "millions": 6,
       "price": 1200,
-      "note": "سفارش تیمی"
+      "note": "سفارش تیمی",
+      "settled": true,
+      "settledAt": "1405/09/26"
     },
     {
       "id": "o23",
@@ -290,7 +334,9 @@ export const SEED = {
       "s2": null,
       "millions": 4.5,
       "price": 1300,
-      "note": ""
+      "note": "",
+      "settled": true,
+      "settledAt": "1405/09/27"
     },
     {
       "id": "o24",
@@ -302,7 +348,9 @@ export const SEED = {
       "s2": null,
       "millions": 3.5,
       "price": 1200,
-      "note": ""
+      "note": "",
+      "settled": true,
+      "settledAt": "1405/09/27"
     },
     {
       "id": "o25",
@@ -314,7 +362,9 @@ export const SEED = {
       "s2": null,
       "millions": 5.5,
       "price": 1100,
-      "note": ""
+      "note": "",
+      "settled": true,
+      "settledAt": "1405/09/27"
     },
     {
       "id": "o26",
@@ -326,7 +376,9 @@ export const SEED = {
       "s2": null,
       "millions": 5,
       "price": 1300,
-      "note": ""
+      "note": "",
+      "settled": true,
+      "settledAt": "1405/09/27"
     },
     {
       "id": "o27",
@@ -338,7 +390,9 @@ export const SEED = {
       "s2": null,
       "millions": 2,
       "price": 1000,
-      "note": ""
+      "note": "",
+      "settled": true,
+      "settledAt": "1405/09/28"
     },
     {
       "id": "o28",
@@ -350,7 +404,9 @@ export const SEED = {
       "s2": null,
       "millions": 4,
       "price": 1000,
-      "note": ""
+      "note": "",
+      "settled": true,
+      "settledAt": "1405/09/28"
     },
     {
       "id": "o29",
@@ -362,7 +418,9 @@ export const SEED = {
       "s2": null,
       "millions": 1.5,
       "price": 1100,
-      "note": ""
+      "note": "",
+      "settled": true,
+      "settledAt": "1405/09/28"
     },
     {
       "id": "o30",
@@ -374,7 +432,9 @@ export const SEED = {
       "s2": null,
       "millions": 6.5,
       "price": 1200,
-      "note": ""
+      "note": "",
+      "settled": true,
+      "settledAt": "1405/09/29"
     },
     {
       "id": "o31",
@@ -386,7 +446,9 @@ export const SEED = {
       "s2": null,
       "millions": 4,
       "price": 1100,
-      "note": "تخفیف ۵٪"
+      "note": "تخفیف ۵٪",
+      "settled": true,
+      "settledAt": "1405/09/29"
     },
     {
       "id": "o32",
@@ -398,7 +460,9 @@ export const SEED = {
       "s2": null,
       "millions": 3,
       "price": 1100,
-      "note": ""
+      "note": "",
+      "settled": true,
+      "settledAt": "1405/09/29"
     },
     {
       "id": "o33",
@@ -410,7 +474,9 @@ export const SEED = {
       "s2": null,
       "millions": 5.5,
       "price": 1200,
-      "note": ""
+      "note": "",
+      "settled": true,
+      "settledAt": "1405/09/29"
     },
     {
       "id": "o34",
@@ -422,7 +488,9 @@ export const SEED = {
       "s2": null,
       "millions": 6,
       "price": 1200,
-      "note": "سفارش تیمی (تقسیم نابرابر)"
+      "note": "سفارش تیمی (تقسیم نابرابر)",
+      "settled": true,
+      "settledAt": "1405/09/29"
     },
     {
       "id": "o35",
@@ -434,7 +502,9 @@ export const SEED = {
       "s2": null,
       "millions": 5,
       "price": 1100,
-      "note": ""
+      "note": "",
+      "settled": true,
+      "settledAt": "1405/09/30"
     },
     {
       "id": "o36",
@@ -446,7 +516,9 @@ export const SEED = {
       "s2": null,
       "millions": 3.5,
       "price": 1000,
-      "note": ""
+      "note": "",
+      "settled": true,
+      "settledAt": "1405/09/30"
     },
     {
       "id": "o37",
@@ -458,7 +530,9 @@ export const SEED = {
       "s2": null,
       "millions": 4.5,
       "price": 1200,
-      "note": ""
+      "note": "",
+      "settled": true,
+      "settledAt": "1405/09/30"
     },
     {
       "id": "o38",
@@ -470,7 +544,9 @@ export const SEED = {
       "s2": null,
       "millions": 5,
       "price": 1100,
-      "note": ""
+      "note": "",
+      "settled": true,
+      "settledAt": "1405/09/30"
     },
     {
       "id": "o39",
@@ -482,7 +558,9 @@ export const SEED = {
       "s2": null,
       "millions": 5,
       "price": 1200,
-      "note": ""
+      "note": "",
+      "settled": true,
+      "settledAt": "1405/09/30"
     },
     {
       "id": "o40",
@@ -494,7 +572,9 @@ export const SEED = {
       "s2": null,
       "millions": 6,
       "price": 1200,
-      "note": ""
+      "note": "",
+      "settled": true,
+      "settledAt": "1405/10/02"
     },
     {
       "id": "o41",
@@ -506,7 +586,9 @@ export const SEED = {
       "s2": null,
       "millions": 4,
       "price": 1000,
-      "note": ""
+      "note": "",
+      "settled": true,
+      "settledAt": "1405/10/02"
     },
     {
       "id": "o42",
@@ -518,7 +600,9 @@ export const SEED = {
       "s2": null,
       "millions": 6,
       "price": 1300,
-      "note": "سفارش ویژه"
+      "note": "سفارش ویژه — تسویه شد",
+      "settled": true,
+      "settledAt": ""
     },
     {
       "id": "o43",
@@ -530,7 +614,9 @@ export const SEED = {
       "s2": null,
       "millions": 6,
       "price": 1200,
-      "note": "سفارش امروز"
+      "note": "سفارش امروز",
+      "settled": true,
+      "settledAt": "1405/10/03"
     },
     {
       "id": "o44",
@@ -542,7 +628,9 @@ export const SEED = {
       "s2": null,
       "millions": 5,
       "price": 1100,
-      "note": ""
+      "note": "تسویه شد",
+      "settled": true,
+      "settledAt": ""
     },
     {
       "id": "o45",
@@ -554,7 +642,9 @@ export const SEED = {
       "s2": null,
       "millions": 2.5,
       "price": 1200,
-      "note": ""
+      "note": "",
+      "settled": false,
+      "settledAt": ""
     },
     {
       "id": "o46",
@@ -566,7 +656,9 @@ export const SEED = {
       "s2": null,
       "millions": 5,
       "price": 1100,
-      "note": "سفارش تیمی"
+      "note": "سفارش تیمی",
+      "settled": false,
+      "settledAt": ""
     }
   ]
 };

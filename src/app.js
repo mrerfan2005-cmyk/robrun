@@ -37,15 +37,36 @@ const SEED = {
     t('1405/09/28', 'علی', 'رضا', 2.5, '', null, 6, 1200, 'سفارش تیمی (تقسیم نابرابر)'),
     s('1405/09/29', 'محمد', 5, 1100), s('1405/09/29', 'علی', 3.5, 1000),
     s('1405/09/30', 'محمد', 4.5, 1200), s('1405/09/30', 'علی', 5, 1100), s('1405/09/30', 'رضا', 5, 1200),
-    s('1405/10/01', 'محمد', 6, 1200), s('1405/10/01', 'علی', 4, 1000), s('1405/10/01', 'رضا', 6, 1300, 'سفارش ویژه'),
-    s('1405/10/02', 'محمد', 6, 1200, 'سفارش امروز'), s('1405/10/02', 'علی', 5, 1100), s('1405/10/02', 'رضا', 2.5, 1200),
+    s('1405/10/01', 'محمد', 6, 1200), s('1405/10/01', 'علی', 4, 1000), s('1405/10/01', 'رضا', 6, 1300, 'سفارش ویژه — تسویه شد'),
+    s('1405/10/02', 'محمد', 6, 1200, 'سفارش امروز'), s('1405/10/02', 'علی', 5, 1100, 'تسویه شد'), s('1405/10/02', 'رضا', 2.5, 1200),
     t('1405/10/02', 'رضا', 'علی', null, '', null, 5, 1100, 'سفارش تیمی'),
   ],
 };
 
+/* تشخیص «تسویه شد» از یادداشت سفارش: «تسویه شد» / «تسویه شده» بله، «تسویه نشده» خیر */
+const NOTE_SETTLED_RE = /تسویه\s*شد/;
+const NOTE_UNSETTLED_RE = /تسویه\s*نشده/;
+function isNoteSettled(note) {
+  const n = String(note || '');
+  return NOTE_SETTLED_RE.test(n) && !NOTE_UNSETTLED_RE.test(n);
+}
+/* تاریخ تسویهٔ نمونه‌ها: یک روز بعد از تاریخ سفارش (داخل همان ماه شمسی) */
+function addDaysFa(date, n) {
+  const y = date.slice(0, 4), m = +date.slice(5, 7);
+  const len = m <= 6 ? 31 : (m <= 11 ? 30 : 29);
+  const d = Math.min(len, Math.max(1, (+date.slice(8, 10)) + n));
+  return `${y}/${String(m).padStart(2, '0')}/${String(d).padStart(2, '0')}`;
+}
+/* وضعیت تسویهٔ دادهٔ نمونه: سفارش‌های آذر همه تسویه‌شده؛ در دی ۵ سفارش تسویه‌شده و ۲ سفارش مانده.
+   سفارش‌هایی که یادداشت‌شان «تسویه شد» دارد، تسویه‌شده ولی بدون تاریخ. */
+function seedSettle(o, i) {
+  if (isNoteSettled(o.note)) return { settled: true, settledAt: '' };
+  if (o.date.slice(0, 7) <= '1405/09') return { settled: true, settledAt: addDaysFa(o.date, 1) };
+  return i < 43 ? { settled: true, settledAt: addDaysFa(o.date, 1) } : { settled: false, settledAt: '' };
+}
 function seedState() {
   const st = JSON.parse(JSON.stringify(SEED));
-  st.orders = st.orders.map((o, i) => Object.assign({ id: 'o' + (i + 1) }, o));
+  st.orders = st.orders.map((o, i) => Object.assign({ id: 'o' + (i + 1) }, o, seedSettle(o, i)));
   return st;
 }
 /* =====================================================================
@@ -57,7 +78,7 @@ function seedState() {
 let mode = 'local';   // 'server' | 'local'
 let lastRev = null;   // برای تشخیص تغییر داده توسط بقیه اعضای تیم
 let state = { users: [], prices: [], target: 5, threshold: 0.8, orders: [] };
-const ui = { page: 'dashboard', month: null, ordersMonth: 'ALL', ordersSearch: '', dailyMonth: 'ALL', editingId: null, saving: false };
+const ui = { page: 'dashboard', month: null, ordersMonth: 'ALL', ordersSettled: 'ALL', ordersSearch: '', dailyMonth: 'ALL', editingId: null, saving: false, profileUser: null, profileSettled: 'ALL', profileMonth: 'ALL' };
 let DATA = null;
 
 function normalizeOrder(o, i) {
@@ -72,6 +93,8 @@ function normalizeOrder(o, i) {
     millions: Number(src.millions) || 0,
     price: Number(src.price) || 0,
     note: String(src.note || ''),
+    settled: !!src.settled,
+    settledAt: src.settled ? String(src.settledAt || '') : '',
   };
 }
 function normalizeState(st) {
@@ -84,14 +107,31 @@ function normalizeState(st) {
     orders: Array.isArray(src.orders) ? src.orders.map(normalizeOrder) : [],
   };
 }
+/* مهاجرت یک‌بارهٔ داده‌های مرورگر: سفارش‌هایی که یادداشت‌شان «تسویه شد» دارد، تسویه‌شده (بدون تاریخ) شوند */
+const NOTES_MIGRATED_KEY = 'robran_notes_settled_v1';
+function migrateNoteSettled(st) {
+  let changed = false;
+  st.orders.forEach((o) => { if (!o.settled && isNoteSettled(o.note)) { o.settled = true; o.settledAt = ''; changed = true; } });
+  return changed;
+}
 function loadLocal() {
   try {
     const raw = localStorage.getItem(LS_KEY);
     if (raw) {
       const st = JSON.parse(raw);
-      if (st && Array.isArray(st.orders) && Array.isArray(st.users)) return normalizeState(st);
+      if (st && Array.isArray(st.orders) && Array.isArray(st.users)) {
+        const ns = normalizeState(st);
+        try {
+          if (!localStorage.getItem(NOTES_MIGRATED_KEY)) {
+            if (migrateNoteSettled(ns)) localStorage.setItem(LS_KEY, JSON.stringify(ns));
+            localStorage.setItem(NOTES_MIGRATED_KEY, '1');
+          }
+        } catch (e) {}
+        return ns;
+      }
     }
   } catch (e) {}
+  try { localStorage.setItem(NOTES_MIGRATED_KEY, '1'); } catch (e) {}
   return normalizeState(seedState());
 }
 function saveLocal() { try { localStorage.setItem(LS_KEY, JSON.stringify(state)); } catch (e) {} }
@@ -318,11 +358,26 @@ function monthData(mk) {
   const targetMonth = sum(dayArr, (d) => d.target);
   const ach = targetMonth > 0 ? total / targetMonth : null;
 
+  /* وضعیت تسویهٔ کل سفارش‌ها در این ماه (مبلغ کل سفارش) */
+  let settledIncome = 0, unsettledIncome = 0, settledOrders = 0, unsettledOrders = 0;
+  for (const o of list) {
+    const amt = (Number(o.millions) || 0) * (Number(o.price) || 0);
+    if (o.settled) { settledIncome += amt; settledOrders++; } else { unsettledIncome += amt; unsettledOrders++; }
+  }
+  const settleRate = income > 0 ? settledIncome / income : 0;
+
   const usersStats = state.users.map((name) => {
     let tot = 0, hostOrders = 0, collabOrders = 0, active = 0, best = 0, bestDate = '', below = 0, above = 0;
+    let earned = 0, settledEarned = 0, unsettledEarned = 0, settledOrdersU = 0, unsettledOrdersU = 0;
     for (const o of list) {
       const sp = split(o);
+      const sh = sp.shares[name] || 0;
       if (sp.shares[name]) tot += sp.shares[name];
+      if (sh > 1e-9) {
+        const e = sh * (Number(o.price) || 0);
+        earned += e;
+        if (o.settled) { settledEarned += e; settledOrdersU++; } else { unsettledEarned += e; unsettledOrdersU++; }
+      }
       if (o.user === name) hostOrders++;
       if ((o.p1 && o.p1 === name) || (o.p2 && o.p2 === name)) collabOrders++;
     }
@@ -338,6 +393,7 @@ function monthData(mk) {
       name, total: tot, hostOrders, collabOrders, activeDays: active,
       avg: active > 0 ? tot / active : null, best, bestDate, below, above,
       ach: active > 0 ? tot / (active * state.target) : null,
+      earned, settledEarned, unsettledEarned, settledOrders: settledOrdersU, unsettledOrders: unsettledOrdersU,
     };
   });
 
@@ -369,6 +425,7 @@ function monthData(mk) {
     teamOrders, teamMillions, teamIncome,
     soloOrders: list.length - teamOrders, soloMillions: total - teamMillions, soloIncome: income - teamIncome,
     activeDays, targetMonth, avgDaily: activeDays > 0 ? total / activeDays : null, ach,
+    settledIncome, unsettledIncome, settledOrders, unsettledOrders, settleRate,
     usersStats, priceStats, rows, dim,
   };
 }
@@ -400,6 +457,9 @@ const ICONS = {
   receipt: '<path d="M6 2h12v20l-3-2-3 2-3-2-3 2V2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   moon: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 7 7 0 1 0 20 14.5z"/>',
+  wallet: '<rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10.5h18M15.5 15h2.5"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6.5 8-6.5s7.2 2.5 8 6.5"/>',
+  back: '<path d="M9 6l6 6-6 6"/>',
 };
 function ic(name, size = 18) {
   return `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[name] || ''}</svg>`;
@@ -715,6 +775,8 @@ function userBarsHTML(stats) {
       rows: [
         [c, 'جمع تحویلی', `${nf(u.total, 1)} میلیون`],
         [null, 'سهم از کل', pct(grand > 0 ? u.total / grand : 0, 0)],
+        ['var(--good)', 'درآمد سهم', `${nf(u.earned || 0, 0)} تومان`],
+        [u.unsettledEarned > 0 ? 'var(--warn)' : null, 'مانده (تسویه‌نشده)', `${nf(u.unsettledEarned || 0, 0)} تومان`],
         [null, 'سفارش اصلی', faD(u.hostOrders)],
         [null, 'همکاری در تیمی', faD(u.collabOrders)],
         [null, 'روزهای فعال', faD(u.activeDays)],
@@ -722,7 +784,7 @@ function userBarsHTML(stats) {
       ],
       foot: u.activeDays ? (u.below ? `${faD(u.below)} روز زیر تارگت، ${faD(u.above)} روز بالای تارگت` : `${faD(u.above)} روز بالای تارگت`) : 'بدون فعالیت در این ماه',
     };
-    return `<div class="hrow"${tipAttr(tip)}><div class="hname">${esc(u.name)}</div><div class="htrack"><div class="hfill" style="width:${(u.total / max * 100).toFixed(1)}%;background:${bg}"></div></div><div class="hval">${nf(u.total, 1)}</div></div>`;
+    return `<div class="hrow"${tipAttr(tip)}><div class="hname">${uLink(u.name)}</div><div class="htrack"><div class="hfill" style="width:${(u.total / max * 100).toFixed(1)}%;background:${bg}"></div></div><div class="hval">${nf(u.total, 1)}</div></div>`;
   }).join('') + `</div><div class="chart-note">مجموع سهم هر نفر از میلیون تحویلی (اصلی + همکاری)</div>`;
 }
 
@@ -739,6 +801,7 @@ function achievementHTML(stats) {
       rows: [
         [col, 'درصد تحقق', a == null ? '—' : pct(a, 0)],
         [null, 'جمع تحویلی', `${nf(u.total, 1)} میلیون`],
+        ['var(--good)', 'درآمد سهم', `${nf(u.earned || 0, 0)} تومان`],
         [null, 'تارگت روزهای فعال', u.activeDays ? `${nf(u.activeDays * state.target, 1)} میلیون` : '—'],
         [null, 'روزهای بالای تارگت', faD(u.above)],
         [null, 'روزهای زیر تارگت', faD(u.below)],
@@ -746,8 +809,38 @@ function achievementHTML(stats) {
       ],
       foot: 'خط عمودی روی نوار = تارگت ۱۰۰٪',
     };
-    return `<div class="achrow"${tipAttr(tip)}><div class="hname">${esc(u.name)}</div><div class="achtrack"><div class="achfill" style="width:${w.toFixed(1)}%;background:${col}"></div><div class="achmark" title="تارگت ۱۰۰٪"></div></div><div class="hval" style="color:${col}">${a == null ? '—' : pct(a, 0)}</div></div>`;
+    return `<div class="achrow"${tipAttr(tip)}><div class="hname">${uLink(u.name)}</div><div class="achtrack"><div class="achfill" style="width:${w.toFixed(1)}%;background:${col}"></div><div class="achmark" title="تارگت ۱۰۰٪"></div></div><div class="hval" style="color:${col}">${a == null ? '—' : pct(a, 0)}</div></div>`;
   }).join('') + `</div><div class="chart-note">خط عمودی = تارگت ۱۰۰٪ • مقیاس تا ۱۵۰٪</div>`;
+}
+
+/* کارت وضعیت تسویه: مبلغ دریافتی (تسویه‌شده) در برابر مانده (تسویه‌نشده) — سطح کل سفارش */
+function settleCardHTML(M, cardClass = 'chart-card sp12') {
+  const rate = Math.max(0, Math.min(1, M.settleRate || 0));
+  const allDone = M.unsettledOrders === 0;
+  const none = M.settledOrders === 0;
+  return `<div class="${cardClass} settle-card">
+    <div class="card-head">
+      <div><div class="card-title">${ic('wallet')} وضعیت تسویه با مشتری‌ها</div><div class="card-sub">مبلغ سفارش‌های تسویه‌شده در برابر ماندهٔ دریافتنی — ${monthName(ui.month)}</div></div>
+      <span class="pill ${allDone ? 'high' : 'near'}">${allDone ? 'همه تسویه شده' : (none ? 'بدون تسویه' : `${nf(M.unsettledIncome, 0)} تومان مانده`)}</span>
+    </div>
+    <div class="settle-grid">
+      <div class="settle-stat ok">
+        <div class="ss-top"><span class="ss-ic">${ic('check', 15)}</span><span class="ss-l">دریافتی (تسویه‌شده)</span></div>
+        <div class="ss-v">${nf(M.settledIncome, 0)}<small>تومان</small></div>
+        <div class="ss-s">${faD(M.settledOrders)} سفارش از ${faD(M.ordersCount)} سفارش</div>
+      </div>
+      <div class="settle-stat warn">
+        <div class="ss-top"><span class="ss-ic">${ic('clock', 15)}</span><span class="ss-l">مانده (تسویه‌نشده)</span></div>
+        <div class="ss-v">${nf(M.unsettledIncome, 0)}<small>تومان</small></div>
+        <div class="ss-s">${M.unsettledOrders ? `${faD(M.unsettledOrders)} سفارش در انتظار تسویه` : 'همهٔ سفارش‌ها تسویه شده‌اند'}</div>
+      </div>
+      <div class="settle-progress">
+        <div class="sp-head"><span>درصد تسویهٔ مبلغ ماه</span><b>${pct(rate, 0)}</b></div>
+        <div class="settle-bar"><i class="ok" style="width:${(rate * 100).toFixed(1)}%"></i></div>
+        <div class="sp-foot"><span>${nf(M.settledIncome, 0)} تومان دریافت شده</span><span>از ${nf(M.income, 0)} تومان</span></div>
+      </div>
+    </div>
+  </div>`;
 }
 
 /* =====================================================================
@@ -757,17 +850,18 @@ function renderRecentOrders() {
   const list = state.orders.slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || String(b.id).localeCompare(String(a.id))).slice(0, 6);
   if (!list.length) return emptyState('هنوز سفارشی ثبت نشده است.');
   return `<div style="overflow:auto"><table class="recent-table"><thead><tr>
-      <th>سفارش</th><th>تاریخ</th><th>میلیون</th><th>مبلغ کل (تومان)</th><th>نوع</th><th></th>
+      <th>سفارش</th><th>تاریخ</th><th>میلیون</th><th>مبلغ کل (تومان)</th><th>نوع</th><th>تسویه</th><th></th>
     </tr></thead><tbody>` + list.map((o) => {
     const sp = split(o);
     const total = (Number(o.millions) || 0) * (Number(o.price) || 0);
     const partners = [o.p1 && `${o.p1} ${nf(sp.sh1, 1)}`, o.p2 && `${o.p2} ${nf(sp.sh2, 1)}`].filter(Boolean).join(' • ');
     return `<tr>
-      <td><div class="ord-user"><span class="ord-av" style="background:${userColor(o.user)}">${esc(String(o.user || '?').slice(0, 1))}</span><div><b>${esc(o.user)}</b><small>${sp.team ? 'تیمی • ' + esc(partners) : 'سفارش تکی'}</small></div></div></td>
+      <td><button type="button" class="ord-user ord-link" data-u="${esc(o.user)}" onclick="openProfile(this.dataset.u)" title="مشاهدهٔ پروفایل ${esc(o.user)}"><span class="ord-av" style="background:${userColor(o.user)}">${esc(String(o.user || '?').slice(0, 1))}</span><span class="ord-txt"><b>${esc(o.user)}</b><small>${sp.team ? 'تیمی • ' + esc(partners) : 'سفارش تکی'}</small></span></button></td>
       <td class="muted">${faD(o.date)}</td>
       <td class="strong">${nf(o.millions, 1)}</td>
       <td>${nf(total, 0)}</td>
       <td>${sp.team ? '<span class="sdot accent"></span><span style="color:var(--accent);font-weight:800">تیمی</span>' : '<span class="sdot gray"></span><span class="muted">تکی</span>'}</td>
+      <td>${settlePill(o)}</td>
       <td class="c"><button class="icon-btn" onclick="editOrder('${o.id}')" title="ویرایش">${ic('edit', 14)}</button></td>
     </tr>`;
   }).join('') + `</tbody></table></div>`;
@@ -872,6 +966,9 @@ function renderDashboard() {
       </div>
     </div>
 
+    <!-- وضعیت تسویه -->
+    ${settleCardHTML(M)}
+
     <!-- نمودار روند روزانه -->
     <div class="chart-card sp4">
       <div class="card-head">
@@ -960,12 +1057,33 @@ window.addEventListener('resize', () => {
   _dashRszT = setTimeout(() => {
     const page = document.getElementById('page-dashboard');
     if (_dashCharts && page && page.classList.contains('active')) mountDashboardCharts(_dashCharts.M, _dashCharts.avgItems);
+    const pp = document.getElementById('page-profile');
+    if (_profCharts && pp && pp.classList.contains('active')) mountProfileCharts(_profCharts.P);
   }, 140);
 });
 
 /* =====================================================================
    رندر: سفارش‌ها
    ===================================================================== */
+/* نام کاربر کلیک‌پذیر → باز کردن پروفایل او */
+function uLink(name, cls = '') {
+  const n = String(name || '');
+  if (!n) return '';
+  return `<button type="button" class="u-link${cls ? ' ' + cls : ''}" data-u="${esc(n)}" onclick="openProfile(this.dataset.u)" title="مشاهدهٔ پروفایل ${esc(n)}">${esc(n)}</button>`;
+}
+/* برچسب/دکمهٔ وضعیت تسویه در جدول‌ها: کلیک = تغییر سریع وضعیت */
+function settleBtn(o) {
+  if (o.settled) {
+    const d = o.settledAt ? faD(o.settledAt) : 'بدون تاریخ';
+    return `<button type="button" class="settle-btn ok" onclick="toggleSettled('${esc(o.id)}')" title="تسویه‌شده (${d}) — کلیک برای برگشت به تسویه‌نشده">${ic('check', 12)}<span>تسویه‌شده</span><small>${d}</small></button>`;
+  }
+  return `<button type="button" class="settle-btn no" onclick="toggleSettled('${esc(o.id)}')" title="تسویه‌نشده — کلیک برای ثبت تسویه با تاریخ امروز">${ic('clock', 12)}<span>تسویه‌نشده</span></button>`;
+}
+function settlePill(o) {
+  return o.settled
+    ? `<span class="pill high">${ic('check', 11)} تسویه‌شده</span>`
+    : `<span class="pill near">${ic('clock', 11)} تسویه‌نشده</span>`;
+}
 function orderTypeBadge(o) {
   const sp = split(o);
   return sp.team ? `<span class="badge team">تیمی</span>` : `<span class="badge solo">تکی</span>`;
@@ -974,8 +1092,8 @@ function partnerChips(o) {
   const sp = split(o);
   if (!sp.team) return `<span class="muted">—</span>`;
   const parts = [];
-  if (o.p1) parts.push(`<span class="chip">${esc(o.p1)} <b>${nf(sp.shares[o.p1], 1)}</b></span>`);
-  if (o.p2) parts.push(`<span class="chip">${esc(o.p2)} <b>${nf(sp.shares[o.p2], 1)}</b></span>`);
+  if (o.p1) parts.push(`<span class="chip">${uLink(o.p1)} <b>${nf(sp.shares[o.p1], 1)}</b></span>`);
+  if (o.p2) parts.push(`<span class="chip">${uLink(o.p2)} <b>${nf(sp.shares[o.p2], 1)}</b></span>`);
   return parts.join('');
 }
 
@@ -1014,6 +1132,17 @@ function renderOrders() {
           </div>
         </div>
         <div class="preview" id="splitPreview"></div>
+        <div class="settle-box" id="settleBox">
+          <label class="switch-row" for="f-settled">
+            <input type="checkbox" id="f-settled" onchange="onSettleToggle()">
+            <span class="switch" aria-hidden="true"></span>
+            <span class="switch-txt"><b>تسویه شده</b><small>مبلغ این سفارش از مشتری دریافت شده است</small></span>
+          </label>
+          <div class="field settle-date" id="settleDateField" style="display:none">
+            <label>تاریخ تسویه <span class="hint">(خالی = بدون تاریخ)</span></label>
+            <input class="inp" id="f-settledAt" inputmode="numeric" placeholder="1405/10/03" autocomplete="off">
+          </div>
+        </div>
         <div class="field"><label>یادداشت <span class="hint">(اختیاری)</span></label><input class="inp" id="f-note" placeholder="مثلاً سفارش فوری" autocomplete="off"></div>
         <div class="form-err" id="formError"></div>
         <div class="form-actions">
@@ -1032,6 +1161,9 @@ function renderOrders() {
           <option value="ALL">همه ماه‌ها</option>
           ${months.slice().reverse().map((m) => `<option value="${m}" ${ui.ordersMonth === m ? 'selected' : ''}>${monthName(m)}</option>`).join('')}
         </select>
+        <div class="seg" id="ordersSettleSeg" role="group" aria-label="فیلتر وضعیت تسویه">
+          ${[['ALL', 'همه'], ['yes', 'تسویه‌شده'], ['no', 'تسویه‌نشده']].map(([v, t]) => `<button type="button" data-v="${v}" class="${ui.ordersSettled === v ? 'active' : ''}" onclick="setSettleFilter('${v}')">${t}</button>`).join('')}
+        </div>
         <input class="inp search" id="ordersSearch" placeholder="جستجو: نام، تاریخ، یادداشت..." value="${esc(ui.ordersSearch)}" oninput="ui.ordersSearch=this.value; renderOrdersTable();">
       </div>
       <div id="ordersTableWrap"></div>
@@ -1053,32 +1185,84 @@ function renderOrdersTable() {
   if (!wrap) return;
   let list = state.orders.slice();
   if (ui.ordersMonth !== 'ALL') list = list.filter((o) => o.date.slice(0, 7) === ui.ordersMonth);
+  if (ui.ordersSettled === 'yes') list = list.filter((o) => o.settled);
+  else if (ui.ordersSettled === 'no') list = list.filter((o) => !o.settled);
   const q = (ui.ordersSearch || '').trim();
   if (q) {
     const qn = normDigits(q);
-    list = list.filter((o) => [o.date, o.user, o.p1, o.p2, o.note, String(o.price), String(o.millions)].join(' ').includes(qn));
+    list = list.filter((o) => [o.date, o.user, o.p1, o.p2, o.note, String(o.price), String(o.millions), o.settled ? 'تسویه‌شده' : 'تسویه‌نشده'].join(' ').includes(qn));
   }
   list.sort((a, b) => (b.date || '').localeCompare(a.date || '') || String(b.id).localeCompare(String(a.id)));
   const cnt = document.getElementById('ordersCount');
-  if (cnt) cnt.textContent = `${faD(list.length)} سفارش • مجموع ${nf(sum(list, (o) => Number(o.millions) || 0), 1)} میلیون • ${nf(sum(list, (o) => (Number(o.millions) || 0) * (Number(o.price) || 0)), 0)} تومان`;
+  if (cnt) {
+    const tot = sum(list, (o) => (Number(o.millions) || 0) * (Number(o.price) || 0));
+    const got = sum(list.filter((o) => o.settled), (o) => (Number(o.millions) || 0) * (Number(o.price) || 0));
+    cnt.textContent = `${faD(list.length)} سفارش • ${nf(sum(list, (o) => Number(o.millions) || 0), 1)} میلیون • ${nf(tot, 0)} تومان • دریافتی ${nf(got, 0)} • مانده ${nf(tot - got, 0)} تومان`;
+  }
   if (!list.length) { wrap.innerHTML = emptyState('سفارشی با این فیلتر پیدا نشد.'); return; }
   wrap.innerHTML = `<div class="table-wrap tall"><table class="tbl">
-    <thead><tr><th>تاریخ</th><th>کاربر</th><th>همکارها (سهم)</th><th>میلیون</th><th>قیمت هر میلیون</th><th>مبلغ کل</th><th>نوع</th><th>یادداشت</th><th>عملیات</th></tr></thead>
+    <thead><tr><th>تاریخ</th><th>کاربر</th><th>همکارها (سهم)</th><th>میلیون</th><th>قیمت هر میلیون</th><th>مبلغ کل</th><th>نوع</th><th>تسویه</th><th>یادداشت</th><th>عملیات</th></tr></thead>
     <tbody>${list.map((o) => {
       const total = (Number(o.millions) || 0) * (Number(o.price) || 0);
       return `<tr>
         <td>${dateToLabel(o.date)}</td>
-        <td class="strong">${esc(o.user)}</td>
+        <td class="strong">${uLink(o.user)}</td>
         <td>${partnerChips(o)}</td>
         <td class="strong">${nf(o.millions, 1)}</td>
         <td>${nf(o.price, 0)}</td>
         <td>${nf(total, 0)}</td>
         <td>${orderTypeBadge(o)}</td>
+        <td>${settleBtn(o)}</td>
         <td class="r muted" style="max-width:170px;white-space:normal">${esc(o.note || '')}</td>
         <td><button class="icon-btn" title="ویرایش" onclick="editOrder('${o.id}')">${ic('edit', 14)}</button> <button class="icon-btn del" title="حذف" onclick="removeOrder('${o.id}')">${ic('trash', 14)}</button></td>
       </tr>`;
     }).join('')}</tbody>
   </table></div>`;
+}
+
+function setSettleFilter(v) {
+  ui.ordersSettled = v;
+  document.querySelectorAll('#ordersSettleSeg button').forEach((b) => b.classList.toggle('active', b.dataset.v === v));
+  renderOrdersTable();
+}
+
+/* تغییر سریع وضعیت تسویه: تسویه‌نشده → تسویه‌شده با تاریخ امروز؛ تسویه‌شده → تسویه‌نشده */
+async function toggleSettled(id) {
+  const o = state.orders.find((x) => x.id === id);
+  if (!o) return;
+  const next = !o.settled;
+  const rec = {
+    date: o.date, user: o.user, p1: o.p1 || '', s1: o.s1 == null ? null : o.s1, p2: o.p2 || '', s2: o.s2 == null ? null : o.s2,
+    millions: o.millions, price: o.price, note: o.note || '', settled: next, settledAt: next ? todayJalali() : '',
+  };
+  try {
+    const saved = await Store.updateOrder(Object.assign({ id: o.id }, rec));
+    const i = state.orders.findIndex((x) => x.id === o.id);
+    if (i > -1) state.orders[i] = saved;
+  } catch (e) { return toast(e.message || 'تغییر وضعیت تسویه انجام نشد.'); }
+  refreshData();
+  const f = document.getElementById('f-settled');
+  if (ui.editingId === o.id && f) {
+    f.checked = !!state.orders.find((x) => x.id === id).settled;
+    document.getElementById('f-settledAt').value = f.checked ? (state.orders.find((x) => x.id === id).settledAt || '') : '';
+    onSettleToggle();
+  }
+  renderAll();
+  toast(next ? 'سفارش به‌عنوان تسویه‌شده ثبت شد.' : 'سفارش به حالت تسویه‌نشده برگشت.');
+}
+
+/* سوییچ تسویه در فرم: نمایش/مخفی‌کردن تاریخ تسویه و پرکردن خودکار با امروز */
+function onSettleToggle() {
+  const cb = document.getElementById('f-settled');
+  if (!cb) return;
+  const on = cb.checked;
+  const box = document.getElementById('settleBox');
+  const fld = document.getElementById('settleDateField');
+  const inp = document.getElementById('f-settledAt');
+  if (box) box.classList.toggle('on', on);
+  if (fld) fld.style.display = on ? 'block' : 'none';
+  if (on && inp && !inp.value.trim()) inp.value = todayJalali();
+  if (document.getElementById('splitPreview')) updatePreview();
 }
 
 function readForm() {
@@ -1092,6 +1276,8 @@ function readForm() {
     p2: g('f-p2').value, s2: num(g('f-s2').value),
     millions: num(g('f-millions').value), price: num(g('f-price').value),
     note: g('f-note').value.trim(),
+    settled: !!(g('f-settled') && g('f-settled').checked),
+    settledAt: g('f-settled') && g('f-settled').checked ? normDigits(g('f-settledAt').value.trim()) : '',
   };
 }
 
@@ -1111,7 +1297,8 @@ function updatePreview() {
   if (o.p2) chips.push(`<span class="pv-chip">${esc(o.p2)} <b>${nf(sp.sh2, 1)}</b></span>`);
   const total = o.price != null ? o.millions * o.price : null;
   const warn = sp.host < -1e-9 ? `<div style="color:var(--bad-fg);font-size:11px;margin-top:6px">مجموع سهم همکاران از کل سفارش بیشتر است!</div>` : '';
-  box.innerHTML = `<div class="pv-title">پیش‌نمایش تقسیم سهم ${sp.team ? '• سفارش تیمی' : '• سفارش تکی'}</div>
+  const settleTxt = o.settled ? ` • تسویه‌شده${o.settledAt ? ' (' + faD(o.settledAt) + ')' : ' (بدون تاریخ)'}` : ' • تسویه‌نشده';
+  box.innerHTML = `<div class="pv-title">پیش‌نمایش تقسیم سهم ${sp.team ? '• سفارش تیمی' : '• سفارش تکی'}${settleTxt}</div>
     <div class="pv-chips">${chips.join('')}</div>
     <div class="pv-total">مبلغ کل: <b>${total == null ? '—' : nf(total, 0) + ' تومان'}</b>${o.price == null ? ' <span class="muted">(قیمت هر میلیون را وارد کنید)</span>' : ''}</div>${warn}`;
 }
@@ -1144,7 +1331,12 @@ async function saveOrderForm(ev) {
   if (o.s1 != null && o.s1 < 0) return showFormError('سهم همکار ۱ نمی‌تواند منفی باشد.');
   if (o.s2 != null && o.s2 < 0) return showFormError('سهم همکار ۲ نمی‌تواند منفی باشد.');
   if ((o.s1 || 0) + (o.s2 || 0) > o.millions + 1e-9) return showFormError('مجموع سهم همکاران از کل سفارش بیشتر است.');
-  const rec = { date: o.date, user: o.user, p1: o.p1, s1: o.p1 ? o.s1 : null, p2: o.p2, s2: o.p2 ? o.s2 : null, millions: o.millions, price: o.price, note: o.note };
+  if (o.settled && o.settledAt) {
+    if (!/^\d{4}\/\d{2}\/\d{2}$/.test(o.settledAt)) return showFormError('تاریخ تسویه را به شکل 1405/10/03 وارد کنید یا خالی بگذارید.');
+    const sm = +o.settledAt.slice(5, 7), sd = +o.settledAt.slice(8, 10);
+    if (sm < 1 || sm > 12 || sd < 1 || sd > 31) return showFormError('تاریخ تسویه معتبر نیست.');
+  }
+  const rec = { date: o.date, user: o.user, p1: o.p1, s1: o.p1 ? o.s1 : null, p2: o.p2, s2: o.p2 ? o.s2 : null, millions: o.millions, price: o.price, note: o.note, settled: o.settled, settledAt: o.settled ? o.settledAt : '' };
   const btn = document.getElementById('btnSaveOrder');
   const prevHtml = btn ? btn.innerHTML : null;
   ui.saving = true;
@@ -1180,6 +1372,7 @@ function resetForm(keepDate = false) {
   g('f-id').value = '';
   ['f-millions', 'f-s1', 'f-s2', 'f-price', 'f-note'].forEach((id) => { g(id).value = ''; });
   g('f-p1').value = ''; g('f-p2').value = '';
+  if (g('f-settled')) { g('f-settled').checked = false; g('f-settledAt').value = ''; onSettleToggle(); }
   g('f-date').value = keepDate ? (d || todayJalali()) : todayJalali();
   g('f-user').selectedIndex = 0;
   ui.editingId = null;
@@ -1207,6 +1400,9 @@ function editOrder(id) {
   g('f-p2').value = o.p2 || '';
   g('f-s2').value = o.s2 != null && o.s2 !== '' ? o.s2 : '';
   g('f-note').value = o.note || '';
+  g('f-settled').checked = !!o.settled;
+  g('f-settledAt').value = o.settled ? (o.settledAt || '') : '';
+  onSettleToggle();
   g('formTitle').innerHTML = `${ic('edit')} ویرایش سفارش`;
   g('btnSaveOrder').innerHTML = `${ic('check', 15)} ذخیره تغییرات`;
   g('btnCancelEdit').style.display = 'inline-flex';
@@ -1293,8 +1489,11 @@ function renderMonthly() {
   const st = M.ach == null ? 'none' : (M.ach >= 1 ? 'high' : (M.ach >= state.threshold ? 'near' : 'low'));
 
   const userRows = M.usersStats.map((u) => `<tr>
-    <td class="strong">${esc(u.name)}</td>
+    <td class="strong">${uLink(u.name)}</td>
     <td class="strong">${nf(u.total, 1)}</td>
+    <td>${u.earned ? nf(u.earned, 0) : '<span class="muted">—</span>'}</td>
+    <td>${u.settledEarned ? `<span style="color:var(--good-fg);font-weight:800">${nf(u.settledEarned, 0)}</span>` : '<span class="muted">—</span>'}</td>
+    <td>${u.unsettledEarned ? `<span style="color:var(--warn-fg);font-weight:800">${nf(u.unsettledEarned, 0)}</span>` : '<span class="muted">—</span>'}</td>
     <td>${u.hostOrders ? faD(u.hostOrders) : '<span class="muted">—</span>'}</td>
     <td>${u.collabOrders ? `<span class="pill violet">${faD(u.collabOrders)}</span>` : '<span class="muted">—</span>'}</td>
     <td>${u.activeDays ? faD(u.activeDays) : '<span class="muted">—</span>'}</td>
@@ -1308,6 +1507,7 @@ function renderMonthly() {
   const uTot = {
     total: M.total, host: M.ordersCount, collab: sum(M.usersStats, (u) => u.collabOrders),
     active: M.activeDays, avg: M.avgDaily, below: sum(M.usersStats, (u) => u.below), above: sum(M.usersStats, (u) => u.above),
+    earned: M.income, settled: M.settledIncome, unsettled: M.unsettledIncome,
   };
 
   const priceRows = M.priceStats.map((p, i) => `<tr>
@@ -1348,12 +1548,14 @@ function renderMonthly() {
       <div class="stat"><div class="l">تحقق تارگت</div><div class="v"><span class="pill ${st}">${pct(M.ach, 0)}</span></div></div>
     </div>
 
+    ${settleCardHTML(M, 'card settle-inline')}
+
     <div class="section-title">عملکرد کاربران در ${monthName(mk)}</div>
     <div class="card" style="padding:0;overflow:hidden">
       <div class="table-wrap"><table class="tbl">
-        <thead><tr><th>کاربر</th><th>جمع میلیون</th><th>تعداد سفارش (اصلی)</th><th>سفارش تیمی (همکار)</th><th>روزهای فعال</th><th>میانگین روزانه</th><th>بهترین روز</th><th>تاریخ بهترین روز</th><th>روزهای زیر تارگت</th><th>روزهای بالای تارگت</th><th>تحقق تارگت</th></tr></thead>
+        <thead><tr><th>کاربر</th><th>جمع میلیون</th><th>درآمد (تومان)</th><th>دریافتی (تسویه‌شده)</th><th>مانده (تسویه‌نشده)</th><th>تعداد سفارش (اصلی)</th><th>سفارش تیمی (همکار)</th><th>روزهای فعال</th><th>میانگین روزانه</th><th>بهترین روز</th><th>تاریخ بهترین روز</th><th>روزهای زیر تارگت</th><th>روزهای بالای تارگت</th><th>تحقق تارگت</th></tr></thead>
         <tbody>${userRows}
-          <tr class="total"><td>جمع کل</td><td>${nf(uTot.total, 1)}</td><td>${faD(uTot.host)}</td><td>${faD(uTot.collab)}</td><td>${faD(uTot.active)}</td><td>${nf(uTot.avg, 1)}</td><td></td><td></td><td>${faD(uTot.below)}</td><td>${faD(uTot.above)}</td><td>${pct(M.ach, 0)}</td></tr>
+          <tr class="total"><td>جمع کل</td><td>${nf(uTot.total, 1)}</td><td>${nf(uTot.earned, 0)}</td><td>${nf(uTot.settled, 0)}</td><td>${nf(uTot.unsettled, 0)}</td><td>${faD(uTot.host)}</td><td>${faD(uTot.collab)}</td><td>${faD(uTot.active)}</td><td>${nf(uTot.avg, 1)}</td><td></td><td></td><td>${faD(uTot.below)}</td><td>${faD(uTot.above)}</td><td>${pct(M.ach, 0)}</td></tr>
         </tbody>
       </table></div>
     </div>
@@ -1380,6 +1582,316 @@ function renderMonthly() {
 }
 
 /* =====================================================================
+   پروفایل کاربر: درآمد (بر اساس سهم خودش از هر سفارش)، تسویه و سفارش‌ها
+   ===================================================================== */
+function profileData(name) {
+  const all = [];
+  for (const o of state.orders) {
+    if (!o.date || !/^\d{4}\/\d{2}\/\d{2}$/.test(o.date)) continue;
+    const sp = split(o);
+    const sh = sp.shares[name] || 0;
+    if (sh <= 1e-9) continue;
+    const price = Number(o.price) || 0;
+    all.push({ o, sp, sh, price, earned: sh * price, settled: !!o.settled, isHost: o.user === name, role: o.user === name ? 'میزبان' : (o.p1 === name ? 'همکار ۱' : 'همکار ۲') });
+  }
+  all.sort((a, b) => (b.o.date || '').localeCompare(a.o.date || '') || String(b.o.id).localeCompare(String(a.o.id)));
+  const sumBy = (arr, f) => arr.reduce((acc, x) => acc + f(x), 0);
+  const earned = sumBy(all, (x) => x.earned);
+  const settledEarned = sumBy(all.filter((x) => x.settled), (x) => x.earned);
+  const unsettledEarned = earned - settledEarned;
+  const months = [...new Set(all.map((x) => x.o.date.slice(0, 7)))].sort();
+  const byMonth = months.map((m) => {
+    const list = all.filter((x) => x.o.date.slice(0, 7) === m);
+    const e = sumBy(list, (x) => x.earned);
+    const st = sumBy(list.filter((x) => x.settled), (x) => x.earned);
+    return { mk: m, label: MONTH_NAMES[+m.slice(5, 7) - 1], earned: e, settled: st, unsettled: e - st, millions: sumBy(list, (x) => x.sh), orders: list.length };
+  });
+  const mk = (ui.month && months.includes(ui.month)) ? ui.month : (months[months.length - 1] || null);
+  const monthList = mk ? all.filter((x) => x.o.date.slice(0, 7) === mk) : [];
+  const mEarned = sumBy(monthList, (x) => x.earned);
+  const mSettled = sumBy(monthList.filter((x) => x.settled), (x) => x.earned);
+  const dim = mk ? monthLength(mk) : 0;
+  const days = [];
+  for (let d = 1; d <= dim; d++) {
+    const date = mk + '/' + String(d).padStart(2, '0');
+    const list = monthList.filter((x) => x.o.date === date);
+    const e = sumBy(list, (x) => x.earned);
+    const st = sumBy(list.filter((x) => x.settled), (x) => x.earned);
+    days.push({ day: d, date, earned: e, settled: st, unsettled: e - st, millions: sumBy(list, (x) => x.sh), orders: list.length });
+  }
+  return {
+    name, all, earned, settledEarned, unsettledEarned, settleRate: earned > 0 ? settledEarned / earned : 0,
+    totalMillions: sumBy(all, (x) => x.sh), ordersCount: all.length,
+    hostCount: all.filter((x) => x.isHost).length, collabCount: all.filter((x) => !x.isHost).length,
+    settledCount: all.filter((x) => x.settled).length, unsettledCount: all.filter((x) => !x.settled).length,
+    months, byMonth, month: mk, monthList, monthEarned: mEarned, monthSettled: mSettled, monthUnsettled: mEarned - mSettled,
+    monthOrders: monthList.length, monthSettledCount: monthList.filter((x) => x.settled).length,
+    monthUnsettledCount: monthList.filter((x) => !x.settled).length, days, dim,
+  };
+}
+
+/* نمودار درآمد ماه‌به‌ماه کاربر: ستون پشته‌ای — سبز = تسویه‌شده، نارنجی هاشور = تسویه‌نشده */
+function profileMonthlySVG(P, W = 620) {
+  if (!P.byMonth.length) return emptyState('سفارشی برای این کاربر ثبت نشده است.');
+  const H = 240, pl = 64, pr = 12, pt = 18, pb = 32;
+  const pw = W - pl - pr, ph = H - pt - pb;
+  const maxV = niceMax(Math.max(...P.byMonth.map((m) => m.earned), 1));
+  const step = pw / P.byMonth.length;
+  const bw = Math.min(step * 0.42, 56);
+  let out = `<svg viewBox="0 0 ${W} ${H}" class="chart-svg"><defs>
+    <pattern id="pHat" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#F16001"/><rect width="2.4" height="6" fill="#FF9A52" opacity=".85"/></pattern>
+  </defs>`;
+  for (let i = 0; i <= 4; i++) {
+    const y = pt + ph * i / 4, val = maxV * (1 - i / 4);
+    out += `<line x1="${pl}" y1="${y}" x2="${W - pr}" y2="${y}" style="stroke:var(--grid)"/>`;
+    out += `<text x="${pl - 8}" y="${y + 4}" text-anchor="end" class="ax">${axNum(val)}</text>`;
+  }
+  P.byMonth.forEach((m, i) => {
+    const cx = pl + step * (i + 0.5);
+    const x = cx - bw / 2;
+    const hAll = ph * m.earned / maxV;
+    const hSet = ph * m.settled / maxV;
+    const hUns = Math.max(hAll - hSet, 0);
+    const yAll = pt + ph - hAll;
+    const tip = {
+      title: monthName(m.mk),
+      sub: 'درآمد و تسویهٔ این ماه',
+      rows: [
+        ['var(--accent)', 'درآمد ماه', `${nf(m.earned, 0)} تومان`],
+        ['var(--good)', 'دریافتی (تسویه‌شده)', `${nf(m.settled, 0)} تومان`],
+        [m.unsettled > 0 ? 'var(--warn)' : null, 'مانده (تسویه‌نشده)', `${nf(m.unsettled, 0)} تومان`],
+        [null, 'سهم میلیون', `${nf(m.millions, 1)} میلیون`],
+        [null, 'تعداد سفارش', faD(m.orders)],
+      ],
+      foot: `درصد تسویهٔ ماه: ${pct(m.earned > 0 ? m.settled / m.earned : 0, 0)}`,
+    };
+    out += `<g class="bar"${tipAttr(tip)}><rect class="hit" x="${pl + step * i}" y="${pt}" width="${step}" height="${ph + 18}" fill="transparent"/>`;
+    if (hSet > 0) out += `<rect x="${x}" y="${pt + ph - hSet}" width="${bw}" height="${Math.max(hSet, 1.5)}" rx="6" fill="#1fa463"/>`;
+    if (hUns > 0.5) out += `<rect x="${x}" y="${yAll}" width="${bw}" height="${hUns + 1}" rx="6" fill="url(#pHat)" stroke="#F16001" stroke-width="0.6"/>`;
+    if (hAll <= 0) out += `<rect x="${x}" y="${pt + ph - 2}" width="${bw}" height="2" rx="1" style="fill:var(--card-3)"/>`;
+    out += `</g>`;
+    out += `<text x="${cx}" y="${H - 9}" text-anchor="middle" class="ax">${esc(m.label)}</text>`;
+  });
+  return out + '</svg>';
+}
+
+/* نمودار درآمد روزانهٔ کاربر در ماه انتخابی */
+function profileDailySVG(P, W = 900) {
+  if (!P.month) return emptyState('برای این کاربر سفارشی ثبت نشده است.');
+  if (!P.monthOrders) return emptyState(`در ${monthName(P.month)} سفارشی برای ${P.name} ثبت نشده است؛ ماه دیگری را از «ماه انتخابی» بالا انتخاب کنید.`);
+  const H = 236, pl = 64, pr = 12, pt = 18, pb = 30;
+  const pw = W - pl - pr, ph = H - pt - pb;
+  const dim = P.dim || 30;
+  const maxV = niceMax(Math.max(...P.days.map((d) => d.earned), 1));
+  const step = pw / dim;
+  const bw = Math.min(step * 0.6, 22);
+  let out = `<svg viewBox="0 0 ${W} ${H}" class="chart-svg"><defs>
+    <pattern id="pHatD" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#F16001"/><rect width="2.4" height="6" fill="#FF9A52" opacity=".85"/></pattern>
+  </defs>`;
+  for (let i = 0; i <= 4; i++) {
+    const y = pt + ph * i / 4, val = maxV * (1 - i / 4);
+    out += `<line x1="${pl}" y1="${y}" x2="${W - pr}" y2="${y}" style="stroke:var(--grid)"/>`;
+    out += `<text x="${pl - 8}" y="${y + 4}" text-anchor="end" class="ax">${axNum(val)}</text>`;
+  }
+  P.days.forEach((d, i) => {
+    const cx = pl + step * (i + 0.5);
+    const x = cx - bw / 2;
+    const hAll = ph * d.earned / maxV;
+    const hSet = ph * d.settled / maxV;
+    const hUns = Math.max(hAll - hSet, 0);
+    const yAll = pt + ph - hAll;
+    const tip = {
+      title: `روز ${faD(d.day)}`,
+      sub: monthName(P.month),
+      rows: [
+        ['var(--accent)', 'درآمد روز', `${nf(d.earned, 0)} تومان`],
+        ['var(--good)', 'دریافتی (تسویه‌شده)', `${nf(d.settled, 0)} تومان`],
+        [d.unsettled > 0 ? 'var(--warn)' : null, 'مانده (تسویه‌نشده)', `${nf(d.unsettled, 0)} تومان`],
+        [null, 'سهم میلیون', `${nf(d.millions, 1)} میلیون`],
+        [null, 'تعداد سفارش', faD(d.orders)],
+      ],
+      foot: d.earned > 0 ? `سهم از درآمد ماه: ${pct(P.monthEarned > 0 ? d.earned / P.monthEarned : 0, 0)}` : 'در این روز سفارشی برای این کاربر ثبت نشده است',
+    };
+    out += `<g class="bar"${tipAttr(tip)}><rect class="hit" x="${pl + step * i}" y="${pt}" width="${step}" height="${ph + 14}" fill="transparent"/>`;
+    if (hSet > 0) out += `<rect x="${x}" y="${pt + ph - hSet}" width="${bw}" height="${Math.max(hSet, 1.5)}" rx="5" fill="#1fa463"/>`;
+    if (hUns > 0.5) out += `<rect x="${x}" y="${yAll}" width="${bw}" height="${hUns + 1}" rx="5" fill="url(#pHatD)" stroke="#F16001" stroke-width="0.6"/>`;
+    if (hAll <= 0) out += `<rect x="${x}" y="${pt + ph - 2}" width="${bw}" height="2" rx="1" style="fill:var(--card-3)"/>`;
+    out += `</g>`;
+    if ((i + 1) % 2 === 1) out += `<text x="${cx}" y="${H - 8}" text-anchor="middle" class="ax">${faD(d.day)}</text>`;
+  });
+  return out + '</svg>';
+}
+
+/* کارت تسویهٔ کاربر در ماه انتخابی */
+function profileSettleCard(P) {
+  const e = P.monthEarned, s = P.monthSettled, u = P.monthUnsettled;
+  const rate = e > 0 ? Math.max(0, Math.min(1, s / e)) : 0;
+  return `<div class="chart-card settle-card">
+    <div class="card-head">
+      <div><div class="card-title">${ic('wallet')} تسویه در ${P.month ? monthName(P.month) : '—'}</div><div class="card-sub">سهم ${esc(P.name)} از سفارش‌های این ماه</div></div>
+      <span class="pill ${u > 0 ? 'near' : 'high'}">${e === 0 ? 'بدون سفارش' : (u > 0 ? `${nf(u, 0)} تومان مانده` : 'همه تسویه شده')}</span>
+    </div>
+    <div class="settle-grid pgrid">
+      <div class="settle-stat ok">
+        <div class="ss-top"><span class="ss-ic">${ic('check', 15)}</span><span class="ss-l">دریافتی (تسویه‌شده)</span></div>
+        <div class="ss-v">${nf(s, 0)}<small>تومان</small></div>
+        <div class="ss-s">${faD(P.monthSettledCount)} سفارش از ${faD(P.monthOrders)} سفارش</div>
+      </div>
+      <div class="settle-stat warn">
+        <div class="ss-top"><span class="ss-ic">${ic('clock', 15)}</span><span class="ss-l">مانده (تسویه‌نشده)</span></div>
+        <div class="ss-v">${nf(u, 0)}<small>تومان</small></div>
+        <div class="ss-s">${P.monthUnsettledCount ? `${faD(P.monthUnsettledCount)} سفارش در انتظار تسویه` : 'همهٔ سفارش‌ها تسویه شده‌اند'}</div>
+      </div>
+    </div>
+    <div class="settle-progress" style="margin-top:10px">
+      <div class="sp-head"><span>درصد تسویهٔ درآمد ماه</span><b>${pct(rate, 0)}</b></div>
+      <div class="settle-bar"><i class="ok" style="width:${(rate * 100).toFixed(1)}%"></i></div>
+      <div class="sp-foot"><span>${nf(s, 0)} تومان دریافت شده</span><span>از ${nf(e, 0)} تومان</span></div>
+    </div>
+  </div>`;
+}
+
+function renderProfileOrders(P) {
+  const wrap = document.getElementById('pOrdersWrap');
+  if (!wrap) return;
+  let list = P.all.slice();
+  if (ui.profileMonth !== 'ALL') list = list.filter((x) => x.o.date.slice(0, 7) === ui.profileMonth);
+  if (ui.profileSettled === 'yes') list = list.filter((x) => x.settled);
+  else if (ui.profileSettled === 'no') list = list.filter((x) => !x.settled);
+  const sub = document.getElementById('pOrdersSub');
+  const e = sum(list, (x) => x.earned), st = sum(list.filter((x) => x.settled), (x) => x.earned);
+  if (sub) sub.textContent = `${faD(list.length)} سفارش • درآمد ${nf(e, 0)} تومان • دریافتی ${nf(st, 0)} • مانده ${nf(e - st, 0)} تومان`;
+  if (!list.length) { wrap.innerHTML = emptyState('سفارشی با این فیلتر برای این کاربر پیدا نشد.'); return; }
+  wrap.innerHTML = `<div class="table-wrap tall"><table class="tbl">
+    <thead><tr><th>تاریخ</th><th>نقش</th><th>نوع</th><th>میلیون سهم</th><th>قیمت هر میلیون</th><th>درآمد کاربر (تومان)</th><th>تسویه</th><th>یادداشت</th><th>عملیات</th></tr></thead>
+    <tbody>${list.map((x) => {
+      const o = x.o;
+      return `<tr>
+        <td>${dateToLabel(o.date)}</td>
+        <td><span class="badge ${x.isHost ? 'team' : 'solo'}">${x.role}</span></td>
+        <td>${orderTypeBadge(o)}</td>
+        <td class="strong">${nf(x.sh, 1)}</td>
+        <td>${nf(x.price, 0)}</td>
+        <td class="strong">${nf(x.earned, 0)}</td>
+        <td>${settleBtn(o)}</td>
+        <td class="r muted" style="max-width:170px;white-space:normal">${esc(o.note || '')}</td>
+        <td><button class="icon-btn" title="ویرایش" onclick="editOrder('${o.id}')">${ic('edit', 14)}</button></td>
+      </tr>`;
+    }).join('')}</tbody>
+  </table></div>`;
+}
+
+let _profCharts = null;
+function mountProfileCharts(P) {
+  _profCharts = { P };
+  const root = document.getElementById('page-profile');
+  if (!root) return;
+  root.querySelectorAll('.chart-host').forEach((host) => {
+    const w = Math.round(host.clientWidth || 0);
+    if (w < 120) return;
+    const kind = host.dataset.pchart;
+    if (kind === 'monthly') host.innerHTML = profileMonthlySVG(P, w);
+    else if (kind === 'daily') host.innerHTML = profileDailySVG(P, w);
+  });
+}
+
+function setProfileSettled(v) {
+  ui.profileSettled = v;
+  document.querySelectorAll('#pSettleSeg button').forEach((b) => b.classList.toggle('active', b.dataset.v === v));
+  const P = profileData(ui.profileUser);
+  renderProfileOrders(P);
+}
+function setProfileMonth(v) {
+  ui.profileMonth = v;
+  const P = profileData(ui.profileUser);
+  renderProfileOrders(P);
+}
+
+function renderProfile() {
+  TIPS = [];
+  hideTip();
+  const el = document.getElementById('page-profile');
+  const name = ui.profileUser;
+  const P = profileData(name);
+  if (!P.all.length) {
+    el.innerHTML = `<div class="card">${emptyState(`برای «${name || 'این کاربر'}» سفارشی ثبت نشده است.`)}<div style="text-align:center"><button class="btn ghost sm" onclick="setPage('dashboard')">بازگشت به داشبورد</button></div></div>`;
+    _profCharts = null;
+    return;
+  }
+  const months = DATA.months;
+  const ratePct = (Math.max(0, Math.min(1, P.settleRate)) * 100).toFixed(1);
+  el.innerHTML = `
+  <div class="phero card">
+    <div class="phero-main">
+      <span class="pavatar" style="background:${userColor(name)}">${esc(String(name || '?').slice(0, 1))}</span>
+      <div class="pinfo">
+        <h3>${esc(name)}</h3>
+        <p>${faD(P.ordersCount)} سفارش (${faD(P.hostCount)} میزبان • ${faD(P.collabCount)} همکار) • ${nf(P.totalMillions, 1)} میلیون سهم از سفارش‌ها</p>
+      </div>
+    </div>
+    <div class="phero-side">
+      <div class="phero-chips">
+        <span class="pill high">${ic('check', 12)} ${faD(P.settledCount)} سفارش تسویه‌شده</span>
+        <span class="pill near">${ic('clock', 12)} ${faD(P.unsettledCount)} سفارش تسویه‌نشده</span>
+      </div>
+      <button type="button" class="btn ghost sm" onclick="setPage('dashboard')">${ic('back', 15)} بازگشت</button>
+    </div>
+  </div>
+
+  <div class="pstats">
+    <div class="pstat highlight">
+      <div class="ps-l">درآمد کل (همهٔ ماه‌ها)</div>
+      <div class="ps-v">${nf(P.earned, 0)}<small>تومان</small></div>
+      <div class="ps-s">سهم ${esc(name)} از ${faD(P.ordersCount)} سفارش</div>
+    </div>
+    <div class="pstat ok">
+      <div class="ps-l">${ic('check', 14)} دریافتی (تسویه‌شده)</div>
+      <div class="ps-v">${nf(P.settledEarned, 0)}<small>تومان</small></div>
+      <div class="ps-s">${pct(P.settleRate, 0)} از درآمد کل</div>
+    </div>
+    <div class="pstat warn">
+      <div class="ps-l">${ic('clock', 14)} مانده (تسویه‌نشده)</div>
+      <div class="ps-v">${nf(P.unsettledEarned, 0)}<small>تومان</small></div>
+      <div class="ps-s">${P.unsettledCount ? `${faD(P.unsettledCount)} سفارش در انتظار تسویه` : 'همه تسویه شده'}</div>
+    </div>
+    <div class="pstat">
+      <div class="ps-l">${ic('target', 14)} درصد تسویه</div>
+      <div class="ps-v">${pct(P.settleRate, 0)}</div>
+      <div class="settle-bar" style="margin-top:8px"><i class="ok" style="width:${ratePct}%"></i></div>
+    </div>
+  </div>
+
+  <div class="bento">
+    <div class="chart-card sp7">
+      <div class="card-head"><div><div class="card-title">${ic('chart')} درآمد ماه‌به‌ماه</div><div class="card-sub">درآمد سهم ${esc(name)} در هر ماه — سبز تسویه‌شده، نارنجی هاشور تسویه‌نشده</div></div></div>
+      <div class="chart-host" data-pchart="monthly"></div>
+    </div>
+    <div class="sp5 pcol">${profileSettleCard(P)}</div>
+    <div class="chart-card sp12">
+      <div class="card-head"><div><div class="card-title">${ic('calendar')} درآمد روزانه ${P.month ? monthName(P.month) : ''}</div><div class="card-sub">درآمد روزهای ماه انتخابی برای ${esc(name)} — با هاور/لمس روی هر ستون جزئیات را ببینید</div></div></div>
+      <div class="chart-host" data-pchart="daily"></div>
+    </div>
+    <div class="chart-card sp12">
+      <div class="card-head">
+        <div><div class="card-title">${ic('orders')} سفارش‌های ${esc(name)}</div><div class="card-sub" id="pOrdersSub"></div></div>
+        <div class="list-tools" style="margin:0">
+          <div class="seg" id="pSettleSeg" role="group" aria-label="فیلتر وضعیت تسویه">
+            ${[['ALL', 'همه'], ['yes', 'تسویه‌شده'], ['no', 'تسویه‌نشده']].map(([v, t]) => `<button type="button" data-v="${v}" class="${ui.profileSettled === v ? 'active' : ''}" onclick="setProfileSettled('${v}')">${t}</button>`).join('')}
+          </div>
+          <select class="inp" onchange="setProfileMonth(this.value)" aria-label="فیلتر ماه">
+            <option value="ALL" ${ui.profileMonth === 'ALL' ? 'selected' : ''}>همه ماه‌ها</option>
+            ${months.slice().reverse().map((m) => `<option value="${m}" ${ui.profileMonth === m ? 'selected' : ''}>${monthName(m)}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <div id="pOrdersWrap"></div>
+    </div>
+  </div>`;
+  renderProfileOrders(P);
+  mountProfileCharts(P);
+}
+
+/* =====================================================================
    رندر: تنظیمات
    ===================================================================== */
 function renderSettings() {
@@ -1396,13 +1908,13 @@ function renderSettings() {
 
     <div class="card">
       <div class="card-head"><div><div class="card-title">${ic('users')} کاربران تیم</div><div class="card-sub">کاربر جدید خودکار در همه گزارش‌ها، نمودارها و لیست‌ها اضافه می‌شود</div></div></div>
-      <div class="chips">${state.users.map((u) => `<span class="tag">${esc(u)} <button title="حذف" onclick="removeUser('${esc(u)}')">×</button></span>`).join('') || '<span class="muted">کاربری وجود ندارد</span>'}</div>
+      <div class="chips">${state.users.map((u) => `<span class="tag">${uLink(u)}<button type="button" class="tag-x" title="حذف" data-u="${esc(u)}" onclick="removeUser(this.dataset.u)">×</button></span>`).join('') || '<span class="muted">کاربری وجود ندارد</span>'}</div>
       <div class="add-row"><input class="inp" id="newUser" placeholder="نام کاربر جدید"><button class="btn primary sm" onclick="addUser()">${ic('plus', 15)} افزودن</button></div>
     </div>
 
     <div class="card">
       <div class="card-head"><div><div class="card-title">${ic('tag')} قیمت‌های پیشنهادی هر میلیون (تومان)</div><div class="card-sub">در فرم ثبت سفارش به‌صورت لیست پیشنهادی نمایش داده می‌شوند؛ قیمت دلخواه هم مجاز است</div></div></div>
-      <div class="chips">${state.prices.map((p) => `<span class="tag">${nf(p, 0)} تومان <button title="حذف" onclick="removePrice(${p})">×</button></span>`).join('') || '<span class="muted">قیمتی ثبت نشده</span>'}</div>
+      <div class="chips">${state.prices.map((p) => `<span class="tag">${nf(p, 0)} تومان <button type="button" class="tag-x" title="حذف" onclick="removePrice(${p})">×</button></span>`).join('') || '<span class="muted">قیمتی ثبت نشده</span>'}</div>
       <div class="add-row"><input class="inp" id="newPrice" inputmode="decimal" placeholder="مثلاً 1400"><button class="btn primary sm" onclick="addPrice()">${ic('plus', 15)} افزودن</button></div>
     </div>
 
@@ -1482,11 +1994,11 @@ function exportJSON() {
   toast('فایل JSON دانلود شد.');
 }
 function exportCSV() {
-  const head = ['تاریخ', 'کاربر', 'همکار ۱', 'سهم همکار ۱', 'همکار ۲', 'سهم همکار ۲', 'میلیون کل', 'قیمت هر میلیون', 'مبلغ کل', 'یادداشت'];
+  const head = ['تاریخ', 'کاربر', 'همکار ۱', 'سهم همکار ۱', 'همکار ۲', 'سهم همکار ۲', 'میلیون کل', 'قیمت هر میلیون', 'مبلغ کل', 'وضعیت تسویه', 'تاریخ تسویه', 'یادداشت'];
   const lines = [head.join(',')];
   state.orders.slice().sort((a, b) => (a.date || '').localeCompare(b.date || '')).forEach((o) => {
     const sp = split(o);
-    const row = [o.date, o.user, o.p1 || '', o.p1 ? sp.sh1 : '', o.p2 || '', o.p2 ? sp.sh2 : '', o.millions, o.price, (Number(o.millions) || 0) * (Number(o.price) || 0), o.note || ''];
+    const row = [o.date, o.user, o.p1 || '', o.p1 ? sp.sh1 : '', o.p2 || '', o.p2 ? sp.sh2 : '', o.millions, o.price, (Number(o.millions) || 0) * (Number(o.price) || 0), o.settled ? 'تسویه‌شده' : 'تسویه‌نشده', o.settled ? (o.settledAt || '') : '', o.note || ''];
     lines.push(row.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(','));
   });
   downloadFile('robran-orders.csv', '\uFEFF' + lines.join('\r\n'), 'text/csv;charset=utf-8');
@@ -1572,18 +2084,38 @@ const PAGES = {
   settings: { title: 'تنظیمات', sub: 'کاربران، قیمت‌ها، اهداف و مدیریت داده‌ها', icon: 'settings', label: 'تنظیمات', short: 'تنظیمات' },
 };
 
+function openProfile(name) {
+  if (!name) return;
+  ui.profileUser = String(name);
+  ui.profileSettled = 'ALL';
+  ui.profileMonth = 'ALL';
+  setPage('profile');
+}
+
 function setPage(page) {
-  if (!PAGES[page]) page = 'dashboard';
+  let profileUser = null;
+  if (typeof page === 'string' && page.indexOf('profile/') === 0) { profileUser = decodeURIComponent(page.slice(8)); page = 'profile'; }
+  if (page === 'profile') {
+    if (profileUser) ui.profileUser = profileUser;
+    if (!ui.profileUser) page = 'dashboard';
+  }
+  if (page !== 'profile' && !PAGES[page]) page = 'dashboard';
   hideTip();
   ui.page = page;
-  if (location.hash.slice(1) !== page) history.replaceState(null, '', '#' + page);
+  const hash = page === 'profile' ? 'profile/' + encodeURIComponent(ui.profileUser || '') : page;
+  if (location.hash.slice(1) !== hash) history.replaceState(null, '', '#' + hash);
   document.querySelectorAll('.page').forEach((p) => p.classList.remove('active'));
   document.getElementById('page-' + page).classList.add('active');
   document.querySelectorAll('#pillnav button').forEach((b) => { const on = b.dataset.page === page; b.classList.toggle('active', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
-  document.getElementById('pageTitle').textContent = PAGES[page].title;
-  document.getElementById('pageSub').textContent = PAGES[page].sub;
+  if (page === 'profile') {
+    document.getElementById('pageTitle').textContent = 'پروفایل ' + (ui.profileUser || '');
+    document.getElementById('pageSub').textContent = `درآمد، تسویه و سفارش‌های ${ui.profileUser || ''}`;
+  } else {
+    document.getElementById('pageTitle').textContent = PAGES[page].title;
+    document.getElementById('pageSub').textContent = PAGES[page].sub;
+  }
   document.getElementById('btnQuickAdd').style.display = page === 'orders' ? 'none' : 'inline-flex';
-  document.getElementById('monthPick').style.display = (page === 'dashboard' || page === 'monthly') ? 'flex' : 'none';
+  document.getElementById('monthPick').style.display = (page === 'dashboard' || page === 'monthly' || page === 'profile') ? 'flex' : 'none';
   renderAll();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -1630,6 +2162,7 @@ function renderAll() {
   if (ui.page === 'daily') renderDaily();
   if (ui.page === 'monthly') renderMonthly();
   if (ui.page === 'settings') renderSettings();
+  if (ui.page === 'profile') renderProfile();
 }
 
 /* =====================================================================
