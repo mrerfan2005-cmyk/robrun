@@ -966,11 +966,8 @@ function renderDashboard() {
       </div>
     </div>
 
-    <!-- وضعیت تسویه -->
-    ${settleCardHTML(M)}
-
     <!-- نمودار روند روزانه -->
-    <div class="chart-card sp4">
+    <div class="chart-card sp4 trend-card">
       <div class="card-head">
         <div><div class="card-title">${ic('chart')} روند فروش روزانه</div><div class="card-sub">میلیون تحویلی هر روز نسبت به تارگت تیم</div></div>
       </div>
@@ -980,6 +977,9 @@ function renderDashboard() {
       </div>
       <div class="chart-host" data-chart="trend"></div>
     </div>
+
+    <!-- وضعیت تسویه (تمام‌عرض، بعد از ردیف اول) -->
+    ${settleCardHTML(M)}
 
     <!-- ردیف ۲ -->
     <div class="chart-card sp7">

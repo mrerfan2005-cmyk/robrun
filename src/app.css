@@ -515,6 +515,8 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
 @media (max-width: 1180px){
   .bento{grid-template-columns:repeat(6, minmax(0,1fr))}
   .sp4, .sp5, .sp7, .sp8, .sp12{grid-column:span 6}
+  /* تبلت/لپ‌تاپ کوچک: خلاصه و کارت‌های آماری کنار هم (دو ستونه)، بقیه تمام‌عرض */
+  .colstack.sp4, .stat-grid.sp4{grid-column:span 3}
   .stat-strip{grid-template-columns:repeat(3, 1fr)}
   .orders-grid{grid-template-columns:minmax(0,1fr)}
   .form-card{position:static}
@@ -559,7 +561,7 @@ button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible
   .rail{display:none}
   #toast{bottom:calc(88px + env(safe-area-inset-bottom))}
   .bento{grid-template-columns:minmax(0,1fr)}
-  .sp4, .sp5, .sp7, .sp8, .sp12{grid-column:auto}
+  .sp4, .sp5, .sp7, .sp8, .sp12, .colstack.sp4, .stat-grid.sp4{grid-column:auto}
   .stat-strip{grid-template-columns:repeat(2, 1fr)}
   .page-head h2{font-size:22px}
   .big-num{font-size:32px}
